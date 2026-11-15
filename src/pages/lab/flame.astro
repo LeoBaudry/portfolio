@@ -1,0 +1,129 @@
+---
+// Loader flame prototype: plays a simulated 0-100 % load; the percentage
+// raises the flame through the logo. Dev-only, standalone (no Layout: the
+// current loader, menu and Lenis stay out).
+import LabShell from '../../components/lab/LabShell.astro';
+if (import.meta.env.PROD) return Astro.redirect('/');
+---
+
+<LabShell title="Flame lab" />
+
+<script>
+  import * as THREE from 'three';
+  import { gsap } from 'gsap';
+  import { buildLogoSdf } from '../../scripts/loader/flame/logo-sdf';
+  import { createFlameMaterial } from '../../scripts/loader/flame/flame-material';
+  import { initGround } from '../../scripts/loader/flame/lab/ground';
+
+  let logoCssPx = 120; // logo height on screen
+  const FPS = 12; // drawn on twos
+  const MIN_DURATION = 4; // s: the flame never jumps to 100 % faster than this
+
+  const canvas = document.getElementById('flame') as HTMLCanvasElement;
+  const percent = document.getElementById('percent') as HTMLElement;
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const material = createFlameMaterial(buildLogoSdf());
+  const u = material.uniforms;
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
+
+  const state = { progress: 0 };
+  let dirty = true;
+  const bufferSize = new THREE.Vector2();
+
+  function resize(): void {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    renderer.getDrawingBufferSize(bufferSize);
+    u.uRes.value.copy(bufferSize);
+    u.uLogoPx.value = logoCssPx * renderer.getPixelRatio();
+    u.uDpr.value = renderer.getPixelRatio();
+    dirty = true;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  initGround(u, () => {
+    dirty = true;
+  });
+
+  // Clock advanced in 1/12 s steps; a frame is drawn only when a step lands.
+  let clock = 0;
+  let lastStep = -1;
+  let frozen = false;
+  function frame(now: number): void {
+    const step = Math.floor(now / (1000 / FPS));
+    if (!frozen && step !== lastStep) {
+      const n = lastStep < 0 ? 1 : Math.min(step - lastStep, 3);
+      clock += (n / FPS) * (0.85 + 0.3 * state.progress); // ~real time, a bit livelier as it fills
+      lastStep = step;
+      u.uBgT.value = step / FPS;
+      dirty = true;
+    }
+    if (dirty) {
+      u.uT.value = clock;
+      u.uProgress.value = state.progress;
+      renderer.render(scene, camera);
+      dirty = false;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // Simulated load: real progress arrives in random jumps; GSAP smooths it,
+  // capped by a minimum duration.
+  let stop: (() => void) | null = null;
+  function run(): void {
+    stop?.();
+    state.progress = 0;
+    let real = 0;
+    let timer = 0;
+    const start = performance.now();
+    const jump = () => {
+      real = Math.min(1, real + Math.random() * 0.3);
+      if (real < 1) timer = window.setTimeout(jump, 150 + Math.random() * 900);
+    };
+    jump();
+    const to = gsap.quickTo(state, 'progress', {
+      duration: 0.9,
+      ease: 'power3.out',
+      onUpdate: () => {
+        percent.textContent = `${Math.round(state.progress * 100)} %`;
+        dirty = true;
+      },
+    });
+    const tick = () => {
+      to(Math.min(real, (performance.now() - start) / 1000 / MIN_DURATION));
+      if (state.progress > 0.999) stop?.();
+    };
+    gsap.ticker.add(tick);
+    stop = () => {
+      gsap.ticker.remove(tick);
+      clearTimeout(timer);
+      stop = null;
+    };
+  }
+
+  document.getElementById('replay')!.addEventListener('click', run);
+
+  // Frozen frame for screenshots: /lab/flame?p=0.5&t=3 (progress, clock s).
+  const query = new URLSearchParams(location.search);
+  // Look overrides for comparing variants: &size=240&chips=0&halo=0.2&width=2.4
+  if (query.has('size')) logoCssPx = Number(query.get('size'));
+  if (query.has('chips')) u.uChips.value = Number(query.get('chips'));
+  if (query.has('halo')) u.uHalo.value = Number(query.get('halo'));
+  if (query.has('width')) u.uWidth.value = Number(query.get('width'));
+  resize();
+  if (query.has('p')) {
+    state.progress = Number(query.get('p'));
+    clock = Number(query.get('t') ?? 2);
+    frozen = true;
+    u.uBgT.value = clock;
+    dirty = true;
+    (document.querySelector('.hud') as HTMLElement).style.display = 'none';
+    document.title = 'done';
+  } else {
+    run();
+  }
+</script>

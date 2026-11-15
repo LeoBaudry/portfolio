@@ -3,6 +3,226 @@
 Ordered so that each step only builds on finished ones. Items marked
 (Figma) wait on a mockup from Leo before any code.
 
+## Next session (written 2026-11-14) - spark loader: text
+
+/lab/spark is "pas mal" for Leo: ground + flame logo, grid lines (HTML),
+right index (projects tracklist), count bottom right, Flamme layer wipe,
+Solide logo burning up (toggle "Brûlure": Subtil / Anguleux / Éclats /
+Paliers - his pick still to come), columns clear. Details: item 2 below.
+
+1. [ ] NEXT: add more TEXT to the loader and make it livelier (Leo:
+   "rajouter du texte, le dynamiser un peu"). Ask him what text / where
+   first - ref style = src/assets/images/inspi (glowing tracklist).
+   2026-11-15 Leo's picks: "Initialisation etc" lines + neon flicker +
+   index that scrolls. Built (spark.astro .log / .ix-win, spark.ts LOG,
+   stepNeon, scrollIndex): boot log bottom left (10 stages tied to the
+   progress, live line flickers with dots, done = neon "OK", last 5
+   shown, stack pushes up, leaves with the strokes); every lit row/line
+   is a neon tube (ignition misfires, rare sputters, on twos); index
+   scrolls so the live row stays on the centre line, faded window.
+   Screenshot-checked at p=0.6. Waiting on Leo (wording of the lines?).
+   Leo: the stage lines were "trop cul-cul, classique IA" -> the log now
+   lists the site's REAL assets (projets.json paths + sizes on disk, live
+   one counts its bytes up), no prose. + Code box under the index (right,
+   same width): the loader's own source (spark.ts + glsl.ts ?raw) pouring
+   DOWN fast, bursts on load steps; top follows the index's bottom, so it
+   grows as the index rises. Screenshot-checked p=0.2 / 0.85.
+   Leo: both too fast -> code 480 -> 200 px/s (burst 1400 -> 500), log
+   = 3 files per project (cover, 1st image, video) = 24 lines, not 49.
+   Leo: log OK; code box "pas fan" -> replaced by a PROBE box (same
+   place, grows as the index rises), lab toggle "Boîte": Mesures (live
+   height / velocity / ember / sparks / tint swatch, on twos) or Tracé
+   (oscilloscope of the flame height, last 6 s, stepped, glow). Waiting
+   on Leo's pick. NB: dev server served a stale CSS module -> restarted.
+   Leo: neither probe mode -> box REMOVED. New ref (flower under a data
+   overlay) -> lab/track.ts: 2D canvas over the flame - nodes on the logo
+   contour tracked as the flame level passes them (circle + px coords),
+   joined along each stroke; flame tip "+" with H value; 12 seeded
+   satellites (line to a contour node, big faint circle, churning formula
+   label) appearing with the load; dashed crosshair; dashed box growing
+   with the flame + a big one from 50 %; neon appear misfires; retracts
+   into the logo in the exit's first 700 ms. + shader mosaic block (uPix,
+   moves on every load step, toggle "Pixel") - stripes on the thin
+   strokes, to judge. Screenshot-checked p=0.3 / 0.75 / exit.
+   Leo: "ça fait trop" -> tracking overlay + mosaic REMOVED (track.ts
+   deleted). The right column is back to the index alone; bottom left =
+   asset log (kept). Nothing under the index for now.
+   Then: flame TEXTURE presets (spark.ts flameTexture / blendTexture, lab
+   row above the exit row): Texture Aucune / Grain / Trame / Hachures /
+   Papier / Tramé / Lignes / Braise x Blend Multiply / Overlay / Screen /
+   Soft light / Add / Burn x Force 30/60/100 %. Remembered; ?ftex=&fblend=
+   &famt=. All 8 screenshot-checked (multiply 100 %). Waiting on Leo.
+   Leo: try a finer 16x16 dither -> "Dither 16" (ftex=8): 16x16 Bayer,
+   1 css px cells, 256 levels. Screenshot-checked (Multiply/Overlay/Soft).
+   + "Dither 16 léger" (ftex=9, threshold +0.12). By "blend" Leo meant
+   how the flame's INNER ZONES meet -> toggle "Zones" (glsl.ts zoneLevel,
+   uZone, ?fzone=): Actuel (stepped(): 55 % steps) / Paliers francs /
+   Doux / Lisse / Paliers tramés (seams dithered 16x16) / Bandes fines
+   (10 bands). bayer2..16 moved into NOISE_GLSL. All screenshot-checked.
+   LEO'S PICKS (2026-11-15, now the lab defaults - carry into Part 5):
+   texture Dither 16 léger, Soft light 30 %, zones Paliers tramés,
+   Brûlure Subtil, Logo Solide, ground grain, Couleurs corrigé, Largeur
+   1.7. Then: dither on the logo's burn-out (dz = 16x16 Bayer band, 0.22,
+   added to every burn mode's chunk threshold) - edges dissolve through
+   the dither. Screenshot-checked xt=1050/1300/1550. Waiting on Leo.
+   + slider "Dither sortie" (exit row, uBurnDz 0-0.8, default 0.22,
+   remembered, ?bdz=): live on drag, replays the exit on release.
+   + "Points" slider (dot size 1-6 css px, ?bdpx=) + "Matrice" toggle
+   (4x4 / 8x8 / 16x16, ?bdn=) for that burn dither. Screenshot-checked.
+2. [ ] Brûlure pick, then Part 5 (integrate into the real site loader).
+
+## Previous session (written 2026-11-11) - flame loader
+
+Working in /lab/spark (Leo's pick; /lab/flame kept as reference). Done:
+ground (static grain, dark/light toggle), full-width CSS loading bar at
+the bottom (smooth gradient), light-mode colours, flame behaviour (jolty
+attempts, whoomp at 50 %, jolts per load step, races at 100 %).
+
+1. [ ] TO TEST FIRST - Leo: at 100 % the full-size flame seen through the
+   logo looks a bit odd - the ripples, it maybe "moves too much". Ideas to
+   try: calmer warp / slower clock at full size, less sway at the top, no
+   1.5x race (clockScale) at 100 %. Ask him which part bothers him.
+   2026-11-12: NOT the motion (actuel/posé/calme toggle: no visible
+   difference, removed). Leo: the colour BANDS rolling up like waves + the
+   COLOURS. Lab toggle "Couleurs : avant / corrigé" (spark.ts ZONE_MODES:
+   zone clock x0.45 + warmer palette at full size) - Leo: "ok".
+   Big crouch + blast growth tried: REJECTED ("gros whoomp", he prefers
+   the small light jolts - restored). What he meant: a FINER flame -> width
+   1.9 -> 1.2, logo ghost (empty inside barely lighter / darker on light),
+   flame's little sparks may leave the logo above its top.
+   Width: 1.2 too thin -> lab toggle "Largeur" 1.4 / 1.55 / 1.7.
+2. [ ] Part 4: loader exit. Round 1 (4 full-screen fire outros) REJECTED:
+   too big, fire not his look, bad timing. Round 2 from his refs
+   (src/assets/images/explo - 2D FX: cel-shaded billow lobes + negative
+   holes, thorn spikes, contained): "Soufflée" (snuffed in hard drops +
+   smoke wisp) and "Explosion" (gather, flash, spikes, lobes, holes,
+   chips) - REJECTED: he wanted them FULL SCREEN, and "soufflée" = the
+   explosion's blast wave. Round 3 (lab/explo3d.ts): 3D toon-shaded
+   fireball (noise-displaced icospheres, stepped palette, negative-hole
+   dissolve) on an ortho camera centred on the logo, shock ring + spikes
+   first; flame canvas hidden once covered, holes open onto the site.
+   REJECTED too ("pas du tout"). Round 4 (lab/outro.ts, checked with
+   headless Edge screenshots): Fissure (glowing cracks -> shards), Rideau
+   (wall of his flames sweeping bottom to top), Étincelles (spark streaks
+   burning lines through the ground). explo3d.ts kept, unwired.
+   Round 4 REJECTED too - Leo: forget fire-based outros entirely, "quelque
+   chose de normal mais super original". Round 5 (lab/outro.ts, screenshot-
+   checked): Barre (loading bar swells to full screen, lifts off), Grain
+   (ground dissolves through its grain, bottom to top), Logo -> menu (solid
+   logo flies into the menu's starting square, panel lifts, bar widens).
+   Round 5 REJECTED. Leo: copy the CURRENT site loader exit onto the lab ->
+   done (outro.ts: accent fill rises, strokes slide out of their masks
+   carrying the flame, columns 5/3/2 clear bottom to top, same timings /
+   easings as loader-inline.js exit()). Screenshot-checked.
+   Then: no orange, and the flame goes OUT instead of the logo leaving ->
+   hard drops to 0 + flint glow, bar slides out, columns clear.
+   Then Leo: what he really wants is an explosion EXACTLY in the style of
+   the explo refs. Built (lab/outro.ts explo(), iterated on headless
+   screenshots): flash burst, cel billows (scalloped outlines, dark
+   crescent shadow, lit disc, horned crescent highlight), hot core cooling
+   in steps to plum smoke, dark smoke mass behind, irregular holes from the
+   centre out; full screen, on twos, ~2.5 s. REJECTED ("tu y arriveras
+   jamais") - explosion dropped for good (code backed up in the session
+   scratchpad only).
+   Round 7, NO flame link, 6 buttons (lab/outro.ts, screenshot-checked):
+   Glisse (site slides over, loader sinks back), Compteur (site through a
+   giant "100", dive into the 1), Stores (blinds bottom to top), Portes
+   (split line, halves part, logo cut), Page (3D sheet lift), Point (logo
+   -> dot -> iris). Leo: STORES is the most interesting, the rest "bof".
+   Round 8 (strip/column family + something striking): Stores, Colonnes
+   choc (piano-key jump, 2-frame negative flash, site column clear),
+   Stores glissés (slats shear then race off sideways), Double store
+   (crimson blinds under the dark ones), Damier (tiles shrink in a wave
+   from the logo, crimson front). "Pas fan".
+   Round 9 = Leo's own spec (refs: simonholm.studio, heronaiapp.com,
+   nickho-motorsports.nl): a big thin outline of the logo traces itself
+   behind the small flame logo with the load; at 100 % the small logo
+   shrinks away while the ground shrinks to the centre, revealing the page
+   logo exactly under the outline, settling into place. lab/outro.ts +
+   spark.ts. Screenshot-checked (the ref sites couldn't be captured
+   headless - built from his description). Leo: "c'est flingué, t'as pas
+   compris" - PARKED for another session.
+   NEXT TIME, before any code: ask Leo for a screen recording (or GIF /
+   frame grabs) of the nickho-motorsports.nl and heronaiapp.com loaders -
+   I never managed to see them (too heavy for headless capture, Codrops
+   article 403) - then reproduce them frame by frame, checking with
+   headless screenshots of the lab against his frames.
+   2026-11-14 - CLEAN SLATE (Leo): traced outline + outro removed from
+   /lab/spark (outro.ts deleted; backup only in that session's
+   scratchpad). The lab is back to flame + loading bar, no exit at all.
+   explo3d.ts still on disk, unwired.
+   Then (Leo, same day): "comme mon loader actuel" - same vertical grid
+   lines + almost the same exit, WITHOUT the orange. Built in
+   lab/exit.ts: grid lines (5/3/2) draw up with the load; at 100 % a
+   0.6 s beat, strokes slide out of their masks carrying the flame, bar
+   slides down, columns clear bottom to top, left to right (same
+   durations/easings as loader-inline.js). Frozen frames: &xt=<ms>.
+   Screenshot-checked.
+   Then (2026-11-14): Leo recorded his refs (src/assets/inspiscreenshotvideo,
+   read with ffmpeg-static) and asked for a "2nd part" of the exit like the
+   site's orange step, in the flame's colours (textured gradient), several
+   solutions. Lab now has 5 exits (row "Sortie"): Colonnes (= site loader,
+   layer instead of orange), Braise (torn full-screen layer, then columns),
+   Encre (red-ink ref: torn up, torn retreat), Panneau (simonholm: page
+   slides up over the loader), Zoom (nickho: logo shrinks, logo-shaped hole
+   with a burning rim grows past the screen - exact polygon SDF). Toggle
+   "Couche": Flamme / Braise (dark plum) / Paliers (hard bands) / Pêche.
+   Grid lines moved into the shader. Stand-in page = the real hero.jpg.
+   Screenshot-checked dark; waiting on Leo's picks. Perf of the full-screen
+   fbm at 60 fps during the exit not measured yet.
+   Leo liked layers Flamme + Pêche. Added exit "Mix" (default): columns
+   colour one by one (Panneau) + clear one by one (Colonnes); the flame goes
+   OUT bottom to top during the fill and the logo keeps its ground-coloured
+   fill (readable on the gradient), then strokes slide out. Flame-out also
+   added to the other non-Zoom exits. Screenshot-checked.
+   Leo: "bof" -> ONLY Colonnes kept (Mix/Braise/Encre/Panneau/Zoom deleted,
+   layers Flamme + Pêche only). New sequence: swipe up (all columns, 700 ms);
+   where it passes the logo INVERTS - layer inside, flame still burning but
+   black (zones as ink core -> wine rim); then that flame goes out from the
+   logo's bottom up (1 s, base first: loses intensity + breaks into small flakes, front rising; no reshaping, logo stays), a beat, then the columns clear one by one. No
+   stroke slide any more. Screenshot-checked; waiting on Leo's verdict.
+   Then: inversion (black, then greyscale flame) dropped - the flame now
+   goes out FIRST (base first, flakes, ~1 s, real colours), then the
+   curtain rises, then the columns clear.
+   Leo: "mouais nan" -> flame-out dropped too. Exit is now the REAL site
+   loader exit (loader-inline.js timings): layer rises 700 ms, strokes slide
+   out of their masks with the flame at 60 % (800 ms EXPO_IN, 100 ms
+   stagger), columns clear one by one. Waiting on Leo.
+   + Left index (Leo ref src/assets/images/inspi, glowing tracklist):
+   projets.json grouped by year, roman numerals, DM Mono caps; rows light
+   with the load (cream + crimson glow), the next one flickers; rises in at
+   start, leaves up through masks with the strokes. Waiting on Leo.
+   Then: index moved RIGHT, all flush right; layer = ONE gentle gradient
+   (palette 0.28-0.58 + fbm + grain), Flamme/Pêche toggle removed; spark is
+   DARK ONLY (initGround darkOnly) - Leo: no light/dark split of the
+   gradient, it would break the identity. Waiting on Leo.
+   Then: logo over the layer = SOLID ink (toggle Solide/Encre/Négatif);
+   flame fragments (little stepped-cooling squares) scatter up as the wipe
+   crosses the logo; layer = plain lightly-textured colours to pick from
+   (Papier/Crème/Pêche/Rose/Cramoisi); grid lines moved to HTML, every
+   frame (were choppy on twos in the shader). Waiting on Leo.
+   Then: square fragments rejected ("pas un effet superposé") -> Solide logo
+   BURNS UP itself (uBurn, 950 ms from OUT_AT, replaces the stroke slide):
+   pulled into tongues, breaks into chunks bottom first. Layers = mini
+   vertical gradients (Brume/Aube/Sable/Argile/Rosé). Waiting on Leo.
+   Then: pale gradients "trop fades" -> layers = Flamme (first one, back) /
+   Marque (brand #E18314) / Orange-rose / Rose / Corail; burn a touch more
+   flame-like (narrow pointed swaying licks, vertical chunks). Waiting.
+   Then: burn starts 120 ms later; toggle "Brûlure" Subtil / Brasier /
+   Torche (logo swells 45x into a black wall then burns away) / Cendres /
+   Souffle; layers around Flamme: Flamme / Papier brûlé / Incandescent /
+   Brasier (fire field, hard zones) / Lave. Waiting on Leo.
+   Then: ALL rejected ("tout ce que tu as ajouté est mauvais"): layer back
+   to Flamme only (toggle removed); burns = Subtil + same-size angular
+   variants Anguleux (linear folded noise) / Éclats (polygon shards) /
+   Paliers (posterised bands). Waiting on Leo.
+   + Count (= site .site-loader-count): 001->100 DM Mono bottom right on the
+   index edge, rolling digit masks, leaves up with the logo. Leo: "on est
+   pas mal" - next: his pick of Brûlure, then Part 5 (integration).
+3. [ ] Part 5: integrate into the real site loader - raw WebGL (no
+   three.js: the loader must show before the bundle), precomputed logo
+   SDF image, real progress from loader-inline.js.
+
 ## Next session (written 2026-09-27)
 
 Menu (5), file reorganisation (5b) and page transition (6) are done.
@@ -487,6 +707,27 @@ E. [x] **Homepage resize bugs** (2026-09-25, confirmed by Leo): (1) intro text
    2026-09-24, unanswered: OS setting only or + manual switch (in the
    menu)? Loader stays dark or follows the theme? Light palette = straight
    paper/ink swap or Leo's own values?
+
+## Back-end - PocketBase (added 2026-11-15, before FR/EN)
+
+13. [ ] **Move the content from src/data/projets.json to PocketBase.**
+   Leo's pick. Waiting on: his PocketBase URL + the collection's field
+   names. Plan agreed 2026-11-15:
+   - fetched at BUILD time (Astro content collection with a loader, or
+     a fetch of /api/collections/<name>/records in one shared data module
+     that replaces the projets.json imports) - the site stays static, the
+     loader's text stays in the HTML (no request, no pop-in, works even if
+     PocketBase is down). Every page reading projets.json switches there:
+     loader (index + asset log), /projets, [slug], menu.
+   - auto rebuild: a PocketBase JS hook (onRecordAfterCreate/Update/
+     DeleteSuccess) calls the host's build hook (Netlify / Vercel /
+     Cloudflare Pages).
+   - asset log sizes: PocketBase stores only the file name -> HEAD each
+     file at build (content-length), once, free for visitors.
+   - asset log NAMES: PocketBase renames uploads as <name>_<10 random
+     chars>.<ext> (e.g. 1_k3j2h4g5qz.jpg) -> strip that suffix at build to
+     show the name Leo uploaded; file URLs =
+     /api/files/<collection>/<recordId>/<filename>.
 
 ## Last - FR/EN (moved here 2026-09-27)
 

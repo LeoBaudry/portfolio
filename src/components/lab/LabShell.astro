@@ -1,0 +1,48 @@
+---
+// Standalone shell for the loader lab pages (no Layout: the current loader,
+// menu and Lenis stay out). The nav switches between the lab pages.
+interface Props {
+  title: string;
+}
+const { title } = Astro.props;
+const pages = ['flame', 'spark'];
+const current = Astro.url.pathname.split('/').filter(Boolean).pop();
+---
+
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <canvas id="flame"></canvas>
+    <div class="hud">
+      <nav>
+        {pages.map((page) => (
+          <a href={`/lab/${page}`} aria-current={page === current ? 'page' : undefined}>{page}</a>
+        ))}
+      </nav>
+      <span id="percent">0 %</span>
+      <button id="replay" type="button">Rejouer</button>
+      <button id="theme" type="button">Fond : sombre</button>
+      <button id="texture" type="button">Texture : grain</button>
+      <slot name="hud" />
+    </div>
+    <slot />
+  </body>
+</html>
+
+<style is:global>
+  html, body { margin: 0; height: 100%; background: #111111; color: #f0e3c0; font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+  #flame { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
+  .hud { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; white-space: nowrap; }
+  .hud nav { display: flex; gap: 10px; }
+  .hud a { color: inherit; opacity: 0.45; text-decoration: none; }
+  .hud a[aria-current] { opacity: 1; }
+  #percent { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; opacity: 0.7; }
+  .hud button { background: none; color: inherit; border: 1px solid #444; border-radius: 4px; padding: 4px 10px; cursor: pointer; font: inherit; }
+  /* Light ground (lab test toggle, ground.ts): site paper / ink. */
+  html.is-light, html.is-light body { background: #f5f4f1; color: #111111; }
+  html.is-light .hud button { border-color: #bbb; }
+</style>

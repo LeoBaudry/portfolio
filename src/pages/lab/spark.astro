@@ -1,0 +1,244 @@
+---
+// Loader idea lab - see src/scripts/loader/flame/lab/spark.ts. Dev-only.
+import LabShell from '../../components/lab/LabShell.astro';
+import hero from '../../assets/images/hero.jpg';
+import projets from '../../data/projets.json';
+if (import.meta.env.PROD) return Astro.redirect('/');
+
+// Index on the right (Leo's ref src/assets/images/inspi: a glowing tracklist in
+// "acts"): the real projects, grouped by year (newest first), numbered in
+// roman numerals across the whole list. Every row - year headings too - is
+// one .ix-row, lit in turn by the load (spark.ts).
+const ROMAN: [number, string][] = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+const roman = (n: number) => ROMAN.reduce((s, [v, r]) => { while (n >= v) { s += r; n -= v; } return s; }, '');
+const years = [...new Set(projets.map((p) => p.annee))].sort((a, b) => Number(b) - Number(a));
+let n = 0;
+const groups = years.map((year) => ({
+  year,
+  items: projets.filter((p) => p.annee === year).map((p) => ({ num: roman(++n), titre: p.titre })),
+}));
+let row = 0;
+
+// Boot log (bottom left): the site's REAL assets, newest project first, with
+// their real sizes on disk - streamed in as the load goes (spark.ts).
+import fs from 'node:fs';
+const diskPath = (p: string) => (p.startsWith('/images/') ? `src/assets${p}` : `public${p}`);
+const sizeOf = (p: string) => {
+  try { return fs.statSync(diskPath(p)).size; } catch { return 0; }
+};
+const assets = [...projets]
+  .sort((a, b) => Number(b.annee) - Number(a.annee))
+  // cover + one image + video per project (Leo: all 49 files scrolled too fast)
+  .flatMap((p) => [p.main.desktop, p.images[0], p.main.video.desktop])
+  .map((p) => [p.replace('/images/projects/', ''), sizeOf(p)] as [string, number]);
+---
+
+<LabShell title="Spark lab">
+  <button slot="hud" id="zone-mode" type="button">Couleurs : corrigé</button>
+  <button slot="hud" id="width" type="button">Largeur : 1.7</button>
+  <div id="load-bar" aria-hidden="true"><div id="load-bar-fill"></div></div>
+  <!-- The exit plays at 100 % (exit.ts); this replays it right away. -->
+  <div class="exit-row">
+    <button type="button" id="exit-play">Jouer la sortie</button>
+    <button type="button" id="burn-mode">Brûlure : Subtil</button>
+    <button type="button" id="logo-mode">Logo : Solide</button>
+    <label class="lab-range">Dither sortie <input type="range" id="bdz" min="0" max="0.8" step="0.01" value="0.6" /> <span id="bdz-val">0.60</span></label>
+    <label class="lab-range">Points <input type="range" id="bdpx" min="1" max="6" step="0.5" value="1" /> <span id="bdpx-val">1 px</span></label>
+    <button type="button" id="bdn-mode">Matrice : 16×16</button>
+  </div>
+  <!-- Flame texture presets (spark.ts FLAME_TEXTURES / FLAME_BLENDS). -->
+  <div class="exit-row tex-row">
+    <button type="button" id="ftex-mode">Texture : Dither 16 léger</button>
+    <button type="button" id="fblend-mode">Blend : Soft light</button>
+    <button type="button" id="famt-mode">Force : 30 %</button>
+    <button type="button" id="fzone-mode">Zones : Paliers tramés</button>
+  </div>
+  <!-- Grid lines (= .site-loader-gridline), moved by spark.ts every frame. -->
+  <div class="lab-grid" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  <!-- Index (right): lit row by row with the load, leaves with the strokes. -->
+  <!-- Count (= .site-loader-count): 001 -> 100, bottom right (spark.ts). -->
+  <div class="lab-count" aria-hidden="true">
+    <span class="lab-digit is-leading"><span>0</span></span><span class="lab-digit is-leading"><span>0</span></span><span class="lab-digit"><span>1</span></span>
+  </div>
+  <!-- Boot log (bottom left): real asset files + sizes, written by the load. -->
+  <ol class="log" aria-hidden="true" data-assets={JSON.stringify(assets)}></ol>
+  <div class="ix-win" aria-hidden="true">
+  <ol class="ix">
+    <li class="ix-row ix-head" style={`--i:${row++}`}><span class="ix-in">Index&nbsp;&nbsp;{String(projets.length).padStart(2, '0')}</span></li>
+    {groups.map((g) => (
+      <>
+        <li class="ix-row ix-head ix-gap" style={`--i:${row++}`}><span class="ix-in">{g.year}</span></li>
+        {g.items.map((it) => (
+          <li class="ix-row" style={`--i:${row++}`}>
+            <span class="ix-in"><span class="ix-num">{it.num}</span><span class="ix-title">{it.titre}</span></span>
+          </li>
+        ))}
+      </>
+    ))}
+  </ol>
+  </div>
+  <!-- Stand-in for the page, under the canvas: what the columns reveal. -->
+  <div class="lab-page" aria-hidden="true" style={`background-image: url(${hero.src})`}>
+    <p class="lab-page__kicker">Portfolio</p>
+    <p class="lab-page__title">Leo Baudry</p>
+  </div>
+</LabShell>
+
+<style is:global>
+  /* Loading bar: full width on the bottom edge. The fill is a full-width
+     strip slid in from the left, so its hot end stays the head. Gradient =
+     the flame palette along the old shader bar's heat curve
+     (v = 0.12 + 0.88 * exp(-px / 140)), without its steps. */
+  #load-bar {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 6px; overflow: hidden; pointer-events: none;
+    background: rgb(255 255 255 / 0.06);
+    z-index: 3; transition: transform 0.35s cubic-bezier(0.7, 0, 0.84, 0);
+  }
+  /* Exit: the bar slides out downwards with the strokes. */
+  #load-bar.is-out { transform: translateY(100%); }
+  html.is-frozen #load-bar { transition: none; } /* ?xt= frames: no transition to wait on */
+
+  /* Stacking: page stand-in < canvas (grid lines are in the shader) < bar
+     < HUD. */
+  .lab-page { position: fixed; inset: 0; z-index: 0; }
+  #flame { z-index: 1; }
+  .hud, .exit-row { z-index: 4; }
+
+  .exit-row {
+    position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px; white-space: nowrap;
+    background: rgb(17 17 17 / 0.7); padding: 6px 12px; border-radius: 6px;
+  }
+  .tex-row { bottom: 112px; }
+  .lab-range { display: flex; align-items: center; gap: 8px; }
+  .lab-range input { width: 120px; accent-color: #c66f76; }
+  #bdz-val, #bdpx-val { min-width: 3ch; font-variant-numeric: tabular-nums; opacity: 0.7; }
+  .exit-row button { background: none; color: inherit; border: 1px solid #444; border-radius: 4px; padding: 4px 10px; cursor: pointer; font: inherit; }
+  html.is-frozen .exit-row { display: none; }
+
+  /* The page under the loader: the site's ink / paper, so the columns
+     clearing read against real content. */
+  .lab-page {
+    display: flex; flex-direction: column; justify-content: flex-end; padding: 0 6vw 18vh;
+    /* the homepage's real hero image, so the exit uncovers real content */
+    background: #111214 center / cover no-repeat; color: #f5f4f1;
+  }
+  .lab-page__kicker { margin: 0 0 12px; text-transform: uppercase; letter-spacing: 0.2em; font-size: 12px; opacity: 0.6; }
+  .lab-page__title { margin: 0; font: 600 clamp(48px, 10vw, 180px)/0.9 system-ui, sans-serif; letter-spacing: -0.04em; }
+
+  /* Grid lines: each column's right border, 1 px, 12 % of the text colour,
+     over the canvas (as on the site, over the layer). */
+  .lab-grid { position: fixed; inset: 0; z-index: 2; display: flex; pointer-events: none; }
+  .lab-grid i { flex: 1; border-right: 1px solid rgb(245 244 241 / 0.12); transform: scaleY(0); transform-origin: bottom; will-change: transform; }
+  .lab-grid i.is-last { border-right: none; }
+
+  /* ---------- Index (ref: src/assets/images/inspi), on the RIGHT of the
+     screen, everything justified right (Leo): small DM Mono caps, roman
+     numerals at the block's left, titles and headings flush right, groups
+     spaced like the ref's acts. Unlit rows are barely there; a lit row is
+     cream with a crimson glow (the flame's colours); the row being loaded
+     (.is-live) flickers - spark.ts sets --flk on twos. Each row is its own
+     mask: rows rise in at the start and leave up through it with the
+     strokes (EXPO_IN, staggered), like the site loader's digits. */
+  @font-face { font-family: 'DM Mono'; font-weight: 400; font-display: swap; src: url('/fonts/DMMono-Regular.woff2') format('woff2'); }
+  /* The index scrolls (Leo: "index qui défile"): spark.ts keeps the live
+     row on the screen's centre line by translating .ix; the window fades
+     it out towards the top and bottom edges. */
+  .ix-win {
+    position: fixed; z-index: 2; top: 0; bottom: 0; right: clamp(20px, 3vw, 48px); width: 16em;
+    pointer-events: none; font: 400 10.5px/1.5 'DM Mono', ui-monospace, monospace;
+    -webkit-mask-image: linear-gradient(transparent 10%, #000 30%);
+    mask-image: linear-gradient(transparent 10%, #000 30%);
+  }
+  .ix {
+    position: absolute; left: 0; right: 0; top: 42%; transform: translateY(var(--ix-y, -50%));
+    margin: 0; padding: 0; list-style: none; will-change: transform;
+    transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+    font: inherit; letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .ix-row { overflow: hidden; }
+  .ix-gap { margin-top: 1.6em; }
+  .ix-in {
+    display: flex; justify-content: space-between; gap: 2em;
+    color: #f0e3c0; opacity: 0.16;
+    transform: translateY(105%);
+    transition: opacity 0.25s steps(2), text-shadow 0.25s steps(2), color 0.25s steps(2);
+  }
+  .ix-head .ix-in { justify-content: flex-end; }
+  .ix.is-in .ix-in { animation: ix-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i) * 45ms) both; }
+  @keyframes ix-in { from { transform: translateY(105%); } to { transform: translateY(0); } }
+  /* Neon (Leo): a lit row is a tube - --neon (spark.ts, on twos) runs the
+     ignition misfires when it lights, then a rare sputter now and then. */
+  .ix-row.is-lit .ix-in, .log-line.is-lit .log-in {
+    opacity: calc(0.22 + 0.78 * var(--neon, 1)); color: #f0e3c0; transition: none;
+    text-shadow:
+      0 0 6px rgb(198 111 118 / calc(0.75 * var(--neon, 1))),
+      0 0 16px rgb(172 76 96 / calc(0.55 * var(--neon, 1)));
+  }
+  .ix-row.is-live .ix-in {
+    opacity: calc(0.55 + 0.45 * var(--flk, 1)); color: #eeceab;
+    text-shadow: 0 0 calc(4px + 6px * var(--flk, 1)) rgb(224 158 140 / 0.9), 0 0 18px rgb(179 85 102 / 0.6);
+  }
+  .ix.is-out .ix-in {
+    animation: ix-out 0.8s cubic-bezier(0.7, 0, 0.84, 0) calc(var(--i) * 35ms) both;
+  }
+  @keyframes ix-out { from { transform: translateY(0); } to { transform: translateY(-105%); } }
+
+  /* ---------- Boot log (bottom left, across from the count): the load's
+     steps as terminal lines, same DM Mono caps as the index. Shows the last
+     LOG_SHOWN lines; a new one rises in at the bottom and pushes the stack
+     up (spark.ts animates --log-y), the oldest fading out at the top. The
+     line being written flickers like the index's live row; done lines
+     light up as neon with their "OK". */
+  .log {
+    position: fixed; z-index: 2; left: clamp(20px, 3vw, 48px); bottom: 1.25rem;
+    width: min(22em, 40vw); height: calc(5 * 1.5em); margin: 0; padding: 0; list-style: none;
+    display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; pointer-events: none;
+    font: 400 10.5px/1.5 'DM Mono', ui-monospace, monospace; letter-spacing: 0.08em; text-transform: uppercase;
+    -webkit-mask-image: linear-gradient(transparent, #000 45%);
+    mask-image: linear-gradient(transparent, #000 45%);
+  }
+  .log-line { flex: none; overflow: hidden; transform: translateY(var(--log-y, 0)); }
+  .log-in {
+    display: flex; gap: 1.2em; color: #f0e3c0; opacity: 0.16;
+    animation: ix-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .log-n { opacity: 0.55; }
+  .log-t { flex: 1; overflow: hidden; white-space: nowrap; }
+  .log-t { text-overflow: ellipsis; }
+  .log-s { min-width: 8ch; text-align: right; }
+  .log-line.is-live .log-in {
+    opacity: calc(0.55 + 0.45 * var(--flk, 1)); color: #eeceab;
+    text-shadow: 0 0 calc(4px + 6px * var(--flk, 1)) rgb(224 158 140 / 0.9), 0 0 18px rgb(179 85 102 / 0.6);
+  }
+  .log.is-out .log-in { animation: ix-out 0.8s cubic-bezier(0.7, 0, 0.84, 0) calc(var(--i, 0) * 35ms) both; }
+  html.is-frozen .log-in { animation-duration: 0s !important; animation-delay: 0s !important; }
+  @media (max-width: 640px) { .log { display: none; } }
+
+
+  /* ---------- Count (= .site-loader-count / -digit): DM Mono, bottom right,
+     on the index's right edge; each digit slot is its own mask; leading
+     zeros dimmed. Same cream as the lit index rows, a faint glow. */
+  .lab-count {
+    position: fixed; z-index: 2; right: clamp(20px, 3vw, 48px); bottom: 1.25rem;
+    display: flex; pointer-events: none;
+    font: 400 clamp(1.25rem, 2.4vw, 2rem)/1 'DM Mono', ui-monospace, monospace;
+    color: #f0e3c0; text-shadow: 0 0 10px rgb(172 76 96 / 0.45);
+  }
+  .lab-digit { display: grid; width: 1ch; height: 1em; overflow: hidden; }
+  .lab-digit > span { grid-area: 1 / 1; transition: opacity 0.4s; }
+  .lab-digit.is-leading > span { opacity: 0.3; }
+
+  html.is-frozen .ix { transition: none; }
+  html.is-frozen .ix-in { animation-duration: 0s !important; animation-delay: 0s !important; transition: none; }
+
+  #load-bar-fill {
+    width: 100%; height: 100%; transform: translateX(-100%); will-change: transform;
+    background: linear-gradient(to left, #f0e3c0 0, #eeceab 29px, #ebb597 67px, #e09e8c 117px, #c66f76 198px, #b35566 411px, #ac4c60 100%);
+  }
+</style>
+
+<script>
+  import { initSpark } from '../../scripts/loader/flame/lab/spark';
+  initSpark();
+</script>
