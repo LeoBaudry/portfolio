@@ -16,8 +16,19 @@ float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int k = 0; k < 5; k++) { s += a
 
 vec3 hexc(float r, float g, float b) { return vec3(r, g, b) / 255.0; }
 
-// palette: edge/top (0) -> core (1)
+// palette: edge/top (0) -> core (1). uPalMode 0 = the original (and
+// any shader that doesn't set it); otherwise the 7 stops in uPal (spark
+// lab toggle "Palette", PALETTES in spark.ts).
+uniform int uPalMode;
+uniform vec3 uPal[7];
 vec3 palette(float v) {
+  if (uPalMode > 0) {
+    v = clamp(v, 0.0, 1.0) * 6.0;
+    int i = int(min(floor(v), 5.0));
+    vec3 a = uPal[0], b = uPal[1];
+    for (int k = 1; k < 6; k++) if (k == i) { a = uPal[k]; b = uPal[k + 1]; }
+    return mix(a, b, v - float(i));
+  }
   vec3 c0 = hexc(154., 52., 79.);   // #9A344F
   vec3 c1 = hexc(179., 85., 102.);  // #B35566
   vec3 c2 = hexc(198., 111., 118.); // #C66F76

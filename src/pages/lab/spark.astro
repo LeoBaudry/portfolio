@@ -34,24 +34,12 @@ const assets = [...projets]
 ---
 
 <LabShell title="Spark lab">
-  <button slot="hud" id="zone-mode" type="button">Couleurs : corrigé</button>
-  <button slot="hud" id="width" type="button">Largeur : 1.7</button>
   <div id="load-bar" aria-hidden="true"><div id="load-bar-fill"></div></div>
   <!-- The exit plays at 100 % (exit.ts); this replays it right away. -->
   <div class="exit-row">
     <button type="button" id="exit-play">Jouer la sortie</button>
-    <button type="button" id="burn-mode">Brûlure : Subtil</button>
-    <button type="button" id="logo-mode">Logo : Solide</button>
-    <label class="lab-range">Dither sortie <input type="range" id="bdz" min="0" max="0.8" step="0.01" value="0.6" /> <span id="bdz-val">0.60</span></label>
-    <label class="lab-range">Points <input type="range" id="bdpx" min="1" max="6" step="0.5" value="1" /> <span id="bdpx-val">1 px</span></label>
-    <button type="button" id="bdn-mode">Matrice : 16×16</button>
-  </div>
-  <!-- Flame texture presets (spark.ts FLAME_TEXTURES / FLAME_BLENDS). -->
-  <div class="exit-row tex-row">
-    <button type="button" id="ftex-mode">Texture : Dither 16 léger</button>
-    <button type="button" id="fblend-mode">Blend : Soft light</button>
-    <button type="button" id="famt-mode">Force : 30 %</button>
-    <button type="button" id="fzone-mode">Zones : Paliers tramés</button>
+    <button type="button" id="solid-mode">Logo sortie : Blanc</button>
+    <button type="button" id="pal-mode">Palette : Serré doux</button>
   </div>
   <!-- Grid lines (= .site-loader-gridline), moved by spark.ts every frame. -->
   <div class="lab-grid" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
@@ -109,7 +97,8 @@ const assets = [...projets]
     display: flex; align-items: center; gap: 10px; white-space: nowrap;
     background: rgb(17 17 17 / 0.7); padding: 6px 12px; border-radius: 6px;
   }
-  .tex-row { bottom: 112px; }
+  /* settled (dark ground, grain): LabShell's own buttons hidden here */
+  #theme, #texture { display: none; }
   .lab-range { display: flex; align-items: center; gap: 8px; }
   .lab-range input { width: 120px; accent-color: #c66f76; }
   #bdz-val, #bdpx-val { min-width: 3ch; font-variant-numeric: tabular-nums; opacity: 0.7; }
@@ -172,12 +161,12 @@ const assets = [...projets]
   .ix-row.is-lit .ix-in, .log-line.is-lit .log-in {
     opacity: calc(0.22 + 0.78 * var(--neon, 1)); color: #f0e3c0; transition: none;
     text-shadow:
-      0 0 6px rgb(198 111 118 / calc(0.75 * var(--neon, 1))),
-      0 0 16px rgb(172 76 96 / calc(0.55 * var(--neon, 1)));
+      0 0 6px rgb(var(--glow-a, 198 111 118) / calc(0.75 * var(--neon, 1))),
+      0 0 16px rgb(var(--glow-b, 172 76 96) / calc(0.55 * var(--neon, 1)));
   }
   .ix-row.is-live .ix-in {
     opacity: calc(0.55 + 0.45 * var(--flk, 1)); color: #eeceab;
-    text-shadow: 0 0 calc(4px + 6px * var(--flk, 1)) rgb(224 158 140 / 0.9), 0 0 18px rgb(179 85 102 / 0.6);
+    text-shadow: 0 0 calc(4px + 6px * var(--flk, 1)) rgb(var(--glow-c, 224 158 140) / 0.9), 0 0 18px rgb(var(--glow-d, 179 85 102) / 0.6);
   }
   .ix.is-out .ix-in {
     animation: ix-out 0.8s cubic-bezier(0.7, 0, 0.84, 0) calc(var(--i) * 35ms) both;
@@ -209,7 +198,7 @@ const assets = [...projets]
   .log-s { min-width: 8ch; text-align: right; }
   .log-line.is-live .log-in {
     opacity: calc(0.55 + 0.45 * var(--flk, 1)); color: #eeceab;
-    text-shadow: 0 0 calc(4px + 6px * var(--flk, 1)) rgb(224 158 140 / 0.9), 0 0 18px rgb(179 85 102 / 0.6);
+    text-shadow: 0 0 calc(4px + 6px * var(--flk, 1)) rgb(var(--glow-c, 224 158 140) / 0.9), 0 0 18px rgb(var(--glow-d, 179 85 102) / 0.6);
   }
   .log.is-out .log-in { animation: ix-out 0.8s cubic-bezier(0.7, 0, 0.84, 0) calc(var(--i, 0) * 35ms) both; }
   html.is-frozen .log-in { animation-duration: 0s !important; animation-delay: 0s !important; }
@@ -223,7 +212,7 @@ const assets = [...projets]
     position: fixed; z-index: 2; right: clamp(20px, 3vw, 48px); bottom: 1.25rem;
     display: flex; pointer-events: none;
     font: 400 clamp(1.25rem, 2.4vw, 2rem)/1 'DM Mono', ui-monospace, monospace;
-    color: #f0e3c0; text-shadow: 0 0 10px rgb(172 76 96 / 0.45);
+    color: #f0e3c0; text-shadow: 0 0 10px rgb(var(--glow-b, 172 76 96) / 0.45);
   }
   .lab-digit { display: grid; width: 1ch; height: 1em; overflow: hidden; }
   .lab-digit > span { grid-area: 1 / 1; transition: opacity 0.4s; }
@@ -234,7 +223,7 @@ const assets = [...projets]
 
   #load-bar-fill {
     width: 100%; height: 100%; transform: translateX(-100%); will-change: transform;
-    background: linear-gradient(to left, #f0e3c0 0, #eeceab 29px, #ebb597 67px, #e09e8c 117px, #c66f76 198px, #b35566 411px, #ac4c60 100%);
+    background: var(--pal-bar, linear-gradient(to left, #f0e3c0 0, #eeceab 29px, #ebb597 67px, #e09e8c 117px, #c66f76 198px, #b35566 411px, #ac4c60 100%));
   }
 </style>
 

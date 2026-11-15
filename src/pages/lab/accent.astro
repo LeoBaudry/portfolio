@@ -1,0 +1,79 @@
+---
+// Accent colour candidates (2026-11-15): peach #E09E8C read too pale for
+// Leo, coral #E8735A not "electric" enough -> max-chroma variants. Each column = one candidate on the site's ink, shown the way the
+// accent is used: link hover text + marker square, Contact fill (dark
+// text on it), view-switcher fill, a transition column. Dev-only.
+if (import.meta.env.PROD) return Astro.redirect('/');
+
+const INK = [0x11, 0x12, 0x14];
+const lin = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const lum = (rgb: number[]) => 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const contrast = (h: string) => ((lum(hex(h)) + 0.05) / (lum(INK) + 0.05)).toFixed(1);
+
+const candidates = [
+  { hex: '#E18314', name: 'Orange (avant)', note: 'l’ancienne marque - OKLCH C 0.156' },
+  { hex: '#E8735A', name: 'Corail (actuel)', note: 'même intensité que l’orange (C 0.151), mais pas « électrique »' },
+  // max chroma the screen can show, at the old orange's lightness (OKLCH L 0.70)
+  { hex: '#FD682E', name: 'Vermillon électrique', note: 'teinte 40 - le plus proche de l’orange' },
+  { hex: '#FD6649', name: 'Corail électrique', note: 'teinte du corail, saturée à fond' },
+  { hex: '#FD655A', name: 'Corail rouge électrique', note: 'teinte 27' },
+  { hex: '#FD626B', name: 'Corail rose électrique', note: 'teinte 20 - vers le rose de la flamme' },
+  { hex: '#FC225B', name: 'Framboise électrique', note: 'plus sombre (L 0.64), très saturé' },
+];
+---
+
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Accent lab</title>
+  </head>
+  <body>
+    <p class="intro">Survole les liens. Contraste = sur le fond #111214 (texte fin : 4.5 minimum).</p>
+    <div class="grid">
+      {candidates.map((c) => (
+        <section style={`--a:${c.hex}`}>
+          <header>
+            <span class="chip" />
+            <div>
+              <strong>{c.name}</strong>
+              <code>{c.hex} · {contrast(c.hex)}:1</code>
+              <small>{c.note}</small>
+            </div>
+          </header>
+          <ul class="links">
+            <li class="is-hover"><i />Projets</li>
+            <li><i />À propos</li>
+            <li><i />Lab</li>
+          </ul>
+          <span class="cta">Contact</span>
+          <div class="switch"><span class="on">1</span><span>2</span><span>3</span></div>
+          <div class="col" />
+        </section>
+      ))}
+    </div>
+  </body>
+</html>
+
+<style is:global>
+  html, body { margin: 0; background: #111214; color: #f5f4f1; font: 14px/1.4 system-ui, sans-serif; }
+  .intro { margin: 24px 16px 0; opacity: 0.55; font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 1px; margin: 16px; background: rgb(245 244 241 / 0.1); }
+  section { background: #111214; padding: 18px 16px 0; display: flex; flex-direction: column; gap: 18px; }
+  header { display: flex; gap: 10px; align-items: flex-start; }
+  .chip { flex: none; width: 34px; height: 34px; background: var(--a); }
+  header div { display: flex; flex-direction: column; gap: 2px; }
+  header code { font-size: 11px; opacity: 0.7; }
+  header small { font-size: 11px; opacity: 0.45; }
+  .links { list-style: none; margin: 0; padding: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+  .links li { position: relative; padding-left: 18px; cursor: pointer; transition: color 0.3s; }
+  .links i { position: absolute; left: 0; top: 50%; width: 8px; height: 8px; margin-top: -4px; background: var(--a); opacity: 0; transition: opacity 0.3s; }
+  .links li.is-hover, .links li:hover { color: var(--a); }
+  .links li.is-hover i, .links li:hover i { opacity: 1; }
+  .cta { align-self: stretch; text-align: center; padding: 10px; background: var(--a); color: #111214; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .switch { display: flex; gap: 4px; }
+  .switch span { width: 28px; height: 28px; display: grid; place-items: center; font-size: 12px; color: rgb(245 244 241 / 0.55); border: 1px solid rgb(245 244 241 / 0.15); }
+  .switch .on { background: var(--a); color: #111214; border-color: var(--a); }
+  .col { height: 90px; margin: 0 -16px; background: var(--a); }
+</style>

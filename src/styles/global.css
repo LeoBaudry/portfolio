@@ -47,7 +47,13 @@
      components, so a theme (light/dark, item 12) only remaps the roles. */
   --color-ink: #111214;
   --color-paper: #f5f4f1;
-  --color-brand: #e18314;
+  /* Electric coral, in the flame loader's family (2026-11-15; was orange
+     #e18314, then peach #e09e8c "too pale", then coral #e8735a "not
+     electric"): the coral's hue at the screen's max chroma, at the old
+     orange's lightness (OKLCH 0.70 0.19 33). The textured gradient is the
+     brand's "material" for big moments; UI accents stay flat in this one
+     colour (~6.4:1 on ink). Candidates: /lab/accent. */
+  --color-brand: #fd6649;
   --color-ink-raised: #1a1a1b;
 }
 

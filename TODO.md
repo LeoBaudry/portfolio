@@ -69,7 +69,56 @@ Paliers - his pick still to come), columns clear. Details: item 2 below.
    remembered, ?bdz=): live on drag, replays the exit on release.
    + "Points" slider (dot size 1-6 css px, ?bdpx=) + "Matrice" toggle
    (4x4 / 8x8 / 16x16, ?bdn=) for that burn dither. Screenshot-checked.
-2. [ ] Brûlure pick, then Part 5 (integrate into the real site loader).
+   Leo's picks: dither sortie 0.6, points 1, matrice 16x16 (defaults).
+   ACCENT (2026-11-15): textured gradient = brand material for big
+   moments; UI accents FLAT. --color-brand orange #e18314 -> peach
+   #e09e8c (global.css; every accent use goes through --color-accent:
+   menu link hover + marker square, Contact fill, /projets view switcher
+   fill, page-transition columns, current loader). Waiting on Leo. Open:
+   page transition = textured gradient (pre-rendered image, no WebGL) or
+   flat? - asked, not answered yet.
+   Leo: peach "vachement fade" -> /lab/accent compares orange (old),
+   pêche, corail #E8735A, corail rouge #E2585E, rose vif #D65C6E, rose
+   flamme #C66F76 on ink (hover text + square, Contact, switcher, column,
+   contrast). Leo: "go essayer" -> site on CORAIL #e8735a.
+   Leo: better but not "électrique" like the old orange -> same chroma in
+   fact (OKLCH C 0.151 vs 0.156); orange only reads electric being near
+   yellow. Lab now has max-chroma variants at the orange's lightness
+   (vermillon #FD682E, corail #FD6649, corail rouge #FD655A, corail rose
+   #FD626B, framboise #FC225B). Site on CORAIL ÉLECTRIQUE #fd6649 -
+   Leo: "j'aime mieux" (kept). Page transition: tried dark grid lines rising with the accent fill
+   (40 %, 5 %, 10 % darker) - Leo: back to WHITE, better. Reverted. 
+   FLAME PALETTES around the accent (spark lab toggle "Palette", ?pal=):
+   Originale / Corail / Corail chaud / Braise / Néon / Corail rose / Mono
+   - 7 OKLCH stops, #FD6649 always stop 3; glsl.ts palette() reads uPal
+   when uPalMode > 0 (other shaders: original). Flame, exit layer,
+   sparks, load bar (--pal-bar) and index/log/count glows (--glow-a..d)
+   follow. Screenshot-checked all 7 + exit layer.
+   Round 1 REJECTED ("trop loin de la couleur du site": edges too dark,
+   core too cream - most of the flame sits in the light stops). Round 2,
+   tight ranges where the coral dominates (key lab-spark-pal-v2): Serré /
+   Cœur corail / Corail pur / Corail clair / Rouge corail. Screenshot-
+   checked next to a #FD6649 strip.
+   Leo: Serré, "à peine moins agressive" -> SERRÉ DOUX (chroma x0.84,
+   L +0.015, hue +2; default; toggle Serré doux / Serré / Originale).
+   Burning-out solid logo: toggle "Logo sortie" Blanc (paper #f5f4f1,
+   default) / Noir (uSolidCol). Settled buttons REMOVED (couleurs,
+   largeur, brûlure, logo, texture/blend/force/zones, dither sortie,
+   points, matrice; LabShell's Fond/Texture hidden on spark) - their
+   remembered values are cleared on load so the picks (= defaults) apply;
+   ?params still work. Screenshot-checked.
+   Leo: "super" - SERRÉ DOUX + logo sortie BLANC approved (defaults).
+   (A view-switcher ghost
+   on the homepage after the CSS hot update went away with Ctrl+Shift+R -
+   likely HMR on the persisted menu; watch for it on normal navigation.)
+2. [ ] Part 5: integrate into the real site loader. Brûlure picked
+   (Subtil). FINAL LOOK (2026-11-15) to carry over exactly - see the
+   lab defaults in spark.ts: palette Serré doux; flame texture Dither 16
+   léger, Soft light 30 %, zones Paliers tramés; width 1.7, colours
+   corrigé, dark ground + grain; logo Solide burning out in WHITE (paper)
+   with dither (band 0.6, 1 px, 16x16); right index scrolling with the
+   live row; bottom-left log of real asset files (3 per project); site
+   accent --color-brand #fd6649 (electric coral).
 
 ## Previous session (written 2026-11-11) - flame loader
 

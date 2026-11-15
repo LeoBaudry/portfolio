@@ -104,6 +104,7 @@ uniform int uBurnMode;   // how (BURNS): 0 Subtil, 1 Anguleux, 2 Éclats, 3 Pali
 uniform int uFTex;       // flame texture (FLAME_TEXTURES), 0 = none
 uniform int uFBlend;     // how it's blended (FLAME_BLENDS)
 uniform float uFAmt;     // its strength, 0-1
+uniform vec3 uSolidCol;  // colour of the solid logo as it burns out (lab toggle)
 uniform float uBurnDz;   // width of the burn-out's dither band (lab slider)
 uniform float uBurnDzPx; // its dot size, css px (lab slider)
 uniform int uBurnDzN;    // its matrix: 0 = 4x4, 1 = 8x8, 2 = 16x16 (lab toggle)
@@ -301,7 +302,7 @@ void main() {
       }
     }
     float solid = clamp(0.5 - logoSd(src) / upp, 0.0, 1.0) * keep;
-    col = mix(col, vec3(17.0 / 255.0), solid * layerA);
+    col = mix(col, uSolidCol, solid * layerA);
   }
 
   // ---------- the flame's own little sparks: in the logo where there's no
@@ -346,7 +347,7 @@ void main() {
       // crimson -> pink -> peach (cooling = fading into the paper)
       vec3 sc = uTheme > 0.5
         ? (a < 0.4 ? hexc(154., 52., 79.) : (a < 0.75 ? hexc(198., 111., 118.) : hexc(224., 158., 140.)))
-        : (a < 0.4 ? hexc(255., 236., 210.) : (a < 0.75 ? hexc(224., 158., 140.) : hexc(179., 85., 102.)));
+        : (a < 0.4 ? hexc(255., 236., 210.) : (a < 0.75 ? palette(0.5) : palette(1.0 / 6.0))); // = c3 / c1 of the active palette
       col = mix(col, sc, s * (1.0 - layerA));
     }
   }
@@ -365,6 +366,14 @@ interface Spark {
 }
 
 export function initSpark(): void {
+  // Settled with Leo 2026-11-15, buttons removed: forget the remembered
+  // values so the defaults (= his picks) apply. ?params still override.
+  try {
+    ['lab-spark-zones', 'lab-spark-width', 'lab-spark-burn-v2', 'lab-spark-logo-v2', 'lab-spark-ftex', 'lab-spark-fblend',
+      'lab-spark-famt', 'lab-spark-fzone', 'lab-spark-bdz', 'lab-spark-bdpx', 'lab-spark-bdn'].forEach((k) => localStorage.removeItem(k));
+  } catch {
+    /* blocked storage: nothing remembered anyway */
+  }
   const logoCssPx = Number(query.get('size') ?? 120);
   const bare = query.get('mask') === '0';
   // 512 / 300 texels is plenty for a ~120 px logo (even at 2x) and builds
@@ -388,7 +397,10 @@ export function initSpark(): void {
     uIgn: { value: new THREE.Vector2(IGNITION.x, IGNITION.y) },
     uBox: { value: BOX.clone() },
     uFTex: { value: 9 },
+    uPalMode: { value: 0 },
+    uPal: { value: Array.from({ length: 7 }, () => new THREE.Color()) },
     uBurnDz: { value: 0.6 },
+    uSolidCol: { value: new THREE.Color() },
     uBurnDzPx: { value: 1 },
     uBurnDzN: { value: 2 },
     uZone: { value: 4 },
@@ -988,6 +1000,92 @@ export function initSpark(): void {
     startExit();
   });
   showBdMatrix();
+
+  // ---------- flame palette (lab toggle "Palette", ?pal=i, remembered):
+  // variants built around the site's new accent, electric coral #FD6649
+  // (2026-11-15), always stop 3 of 7; edge (dark) -> core (cream). Made in
+  // OKLCH: lightness climbs, chroma peaks at the accent, the hue drifts
+  // like fire (redder at the edge, yellower in the core). The load bar
+  // and the index / log / count glows follow (CSS vars on :root).
+  // Round 2 (Leo: round 1 "trop loin de la couleur du site" - edges too
+  // dark, core too cream, and most of the flame sits in the light stops):
+  // tight ranges where the coral dominates.
+  // Round 3 (Leo: Serré, "à peine moins agressive"): Serré doux = Serré
+  // with chroma x0.84, lightness +0.015, hue +2 (OKLCH) - the default.
+  const PALETTES: [string, string[] | null][] = [
+    ['Serré doux', ['#CC5141', '#DE5B44', '#EB694C', '#F77858', '#FE8B67', '#FFA683', '#FFC4A4']],
+    ['Serré', ['#D33C33', '#E54533', '#F4543A', '#FE6749', '#FE8160', '#FE9E7D', '#FEBD9C']],
+    ['Originale', null],
+  ];
+  const ORIGINAL = ['#9A344F', '#B35566', '#C66F76', '#E09E8C', '#EBB597', '#EECEAB', '#F0E3C0'];
+  const PAL_KEY = 'lab-spark-pal-v3'; // v3: Serré doux first
+  const palBtn = document.getElementById('pal-mode');
+  let palMode = 0;
+  try {
+    const raw = query.get('pal') ?? localStorage.getItem(PAL_KEY);
+    const saved = raw === null ? NaN : Number(raw);
+    if (Number.isInteger(saved) && saved >= 0 && saved < PALETTES.length) palMode = saved;
+  } catch {
+    /* blocked storage: default */
+  }
+  const rgbTriplet = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');
+  const showPal = () => {
+    const [name, stops] = PALETTES[palMode];
+    const p = stops ?? ORIGINAL;
+    u.uPalMode.value = stops ? 1 : 0;
+    // hex is sRGB: no colour-space conversion (the shader works in sRGB)
+    p.forEach((h, i) => u.uPal.value[i].setRGB(...([1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16) / 255) as [number, number, number])));
+    const root = document.documentElement.style;
+    root.setProperty('--pal-bar', `linear-gradient(to left, ${p[6]} 0, ${p[5]} 29px, ${p[4]} 67px, ${p[3]} 117px, ${p[2]} 198px, ${p[1]} 411px, ${p[0]} 100%)`);
+    root.setProperty('--glow-a', rgbTriplet(p[2])); // was 198 111 118
+    root.setProperty('--glow-b', rgbTriplet(stops ? p[1] : '#AC4C60')); // was 172 76 96
+    root.setProperty('--glow-c', rgbTriplet(p[3])); // was 224 158 140
+    root.setProperty('--glow-d', rgbTriplet(p[1])); // was 179 85 102
+    if (palBtn) palBtn.textContent = `Palette : ${name}`;
+  };
+  palBtn?.addEventListener('click', () => {
+    palMode = (palMode + 1) % PALETTES.length;
+    try {
+      localStorage.setItem(PAL_KEY, String(palMode));
+    } catch {
+      /* not remembered, that's all */
+    }
+    showPal();
+    lab.invalidate();
+  });
+  showPal();
+
+  // Solid logo's colour in the exit (Leo 2026-11-15: white rather than
+  // black? - toggle; ?solid=0|1). White = the site's paper.
+  const SOLID_COLS: [string, [number, number, number]][] = [
+    ['Blanc', [0xf5 / 255, 0xf4 / 255, 0xf1 / 255]],
+    ['Noir', [17 / 255, 17 / 255, 17 / 255]],
+  ];
+  const SOLID_KEY = 'lab-spark-solidcol';
+  const solidBtn = document.getElementById('solid-mode');
+  let solidMode = 0;
+  try {
+    const raw = query.get('solid') ?? localStorage.getItem(SOLID_KEY);
+    const saved = raw === null ? NaN : Number(raw);
+    if (Number.isInteger(saved) && saved >= 0 && saved < SOLID_COLS.length) solidMode = saved;
+  } catch {
+    /* blocked storage: default */
+  }
+  const showSolid = () => {
+    u.uSolidCol.value.setRGB(...SOLID_COLS[solidMode][1]);
+    if (solidBtn) solidBtn.textContent = `Logo sortie : ${SOLID_COLS[solidMode][0]}`;
+  };
+  solidBtn?.addEventListener('click', () => {
+    solidMode = (solidMode + 1) % SOLID_COLS.length;
+    try {
+      localStorage.setItem(SOLID_KEY, String(solidMode));
+    } catch {
+      /* not remembered, that's all */
+    }
+    showSolid();
+    startExit();
+  });
+  showSolid();
 
   // Logo over the layer: lab toggle (remembered; ?logo=i overrides).
   const LOGO_MODES = ['Solide', 'Encre', 'Négatif'];
