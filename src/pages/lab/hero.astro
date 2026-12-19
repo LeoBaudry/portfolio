@@ -1,0 +1,395 @@
+---
+// Homepage hero -> intro sequence (ProjectsReel.astro / projects-reel.ts),
+// rebuilt standalone to try improvements (2026-12-19). Scroll drives it like
+// the site (same phases). Dev-only.
+// Leo's calls so far: no depth parallax (glitched - flat image), no corner
+// labels ("signature IA"), no coloured words. Trying: dither dissolve of
+// the hero (with its settings), the text lit character by character, the
+// text on the grid with the grid invisible or barely there.
+import '../../styles/global.css';
+
+if (import.meta.env.PROD) return Astro.redirect('/');
+
+const IMG = '/images/test-mockups/3-business-cards.jpg';
+---
+
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hero lab</title>
+  </head>
+  <body>
+    <div class="track">
+      <div class="stage">
+        <div class="hero">
+          <div class="hero-move">
+            <img class="hero-img" src={IMG} alt="" />
+          </div>
+          <div class="hero-scrim"></div>
+        </div>
+        <canvas class="dither"></canvas>
+        <div class="fade"></div>
+
+        <div class="grid-lines">
+          {[0, 1, 2, 3, 4, 5].map(() => <span></span>)}
+        </div>
+
+        <div class="hero-text">
+          <h1 class="hero-body">Des interfaces qui bougent pour une raison, pas pour la décoration.</h1>
+        </div>
+
+        <div class="intro">
+          <div class="intro-inner">
+            <p class="intro-label font-mono"><span class="intro-label-line"><i></i>À propos</span></p>
+            <p class="intro-body">
+              Designer et développeur, je construis des interfaces où le mouvement a un sens et sert
+              la lecture plutôt que de la distraire.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="panel">
+      <strong>Hero lab <span id="prog">0.00</span></strong>
+
+      <fieldset>
+        <label><input type="checkbox" id="dither" checked /> <b>Dissolution en trame</b></label>
+        <label>Pixel <input type="range" id="d-cell" min="1" max="10" step="1" value="3" /> <output id="d-cell-out"></output></label>
+        <label>Trame ↔ bruit <input type="range" id="d-mix" min="0" max="1" step="0.05" value="0.45" /> <output id="d-mix-out"></output></label>
+        <label>Taille des plaques <input type="range" id="d-scale" min="4" max="160" step="2" value="40" /> <output id="d-scale-out"></output></label>
+        <label>Direction
+          <select id="d-dir">
+            <option value="none" selected>aucune</option>
+            <option value="down">haut → bas</option>
+            <option value="up">bas → haut</option>
+            <option value="out">centre → bords</option>
+            <option value="in">bords → centre</option>
+          </select>
+        </label>
+        <label>Force de la direction <input type="range" id="d-dirw" min="0" max="1" step="0.05" value="0.5" /> <output id="d-dirw-out"></output></label>
+        <label>Fin de la dissolution <input type="range" id="d-end" min="0.3" max="1" step="0.05" value="1" /> <output id="d-end-out"></output></label>
+      </fieldset>
+
+      <fieldset>
+        <label><input type="checkbox" id="chars" checked /> <b>Texte qui s’allume par caractère</b></label>
+        <label>Opacité de départ <input type="range" id="c-from" min="0" max="0.5" step="0.05" value="0.15" /> <output id="c-from-out"></output></label>
+        <label>Douceur <input type="range" id="c-soft" min="1" max="30" step="1" value="8" /> <output id="c-soft-out"></output></label>
+      </fieldset>
+
+      <fieldset>
+        <label><input type="checkbox" id="grid" checked /> <b>Texte calé sur la grille</b></label>
+        <label>Lignes visibles <input type="range" id="g-alpha" min="0" max="6" step="0.5" value="0" /> <output id="g-alpha-out"></output></label>
+      </fieldset>
+
+      <label>Longueur de l’intro <input type="range" id="length" min="1.5" max="3" step="0.25" value="2" /> <output id="length-out"></output></label>
+      <small>Actuel sur le site : tout décoché, longueur 3.</small>
+      <button id="top" type="button">↑ Revenir en haut</button>
+    </aside>
+  </body>
+</html>
+
+<style is:global>
+  html { background: #111214; }
+  body { margin: 0; color: var(--color-text); }
+
+  .track { position: relative; }
+  .stage { position: sticky; top: 0; height: 100vh; overflow: hidden; }
+
+  /* --- hero --- */
+  .hero { position: absolute; inset: 0; overflow: hidden; }
+  .hero-move { position: absolute; left: 0; top: -15%; width: 100%; height: 130%; will-change: transform; }
+  .hero-img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+  .hero-scrim {
+    position: absolute; inset: 0;
+    background: linear-gradient(to bottom, rgb(17 18 20 / 0.2), rgb(17 18 20 / 0.25) 45%, rgb(17 18 20 / 0.65));
+  }
+  .dither { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; display: none; }
+  body.dither-on .dither { display: block; }
+  .fade { position: absolute; inset: 0; background: var(--color-bg); opacity: 0; pointer-events: none; }
+
+  /* --- grid --- */
+  .grid-lines { --grid-alpha: 14%; position: absolute; inset: 0; display: flex; justify-content: space-between; pointer-events: none; }
+  .grid-lines span { width: 1px; height: 100%; background: color-mix(in srgb, var(--color-text) var(--grid-alpha), transparent); transform-origin: top; transform: scaleY(0); }
+
+  /* --- hero text --- */
+  .hero-text { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding: 0 1.5rem 16vh; pointer-events: none; }
+  .hero-body { max-width: 14em; margin: 0; text-align: center; font-size: clamp(2rem, 3.3vw, 5.5rem); font-weight: 400; line-height: 1.12; letter-spacing: -0.025em; }
+
+  /* --- intro --- */
+  .intro { --intro-size: clamp(1.5rem, 2.6vw, 4.25rem); position: absolute; inset: 0; display: flex; align-items: center; pointer-events: none; }
+  .intro-inner { display: grid; grid-template-columns: 24vw 1fr; align-items: start; width: 100%; padding: 0 9vw 0 3vw; box-sizing: border-box; }
+  /* On the grid: 5 equal columns between the lines - label in the first,
+     the text across the next three, the last one empty. */
+  body.on-grid .intro-inner { grid-template-columns: repeat(5, 1fr); padding: 0; }
+  body.on-grid .intro-label { padding-left: 1.2vw; }
+  body.on-grid .intro-body { grid-column: 2 / 5; max-width: none; padding-left: 1.2vw; }
+  .intro-label { overflow: hidden; margin: 0; padding-top: calc(var(--intro-size) * 0.32); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; }
+  .intro-label-line { display: flex; align-items: center; gap: 0.9em; }
+  .intro-label-line i { width: 0.6em; height: 0.6em; background: var(--color-accent); }
+  .intro-body { max-width: 24em; margin: 0; font-size: var(--intro-size); line-height: 1.3; letter-spacing: -0.02em; }
+
+  /* --- panel --- */
+  .panel { position: fixed; right: 16px; top: 50%; transform: translateY(-50%); z-index: 10; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: rgb(26 26 27 / 0.94); border: 1px solid #333; border-radius: 6px; font: 12px/1.4 system-ui, sans-serif; color: #f5f4f1; width: 270px; max-height: 90vh; overflow-y: auto; }
+  .panel #prog { float: right; font-weight: 400; opacity: 0.5; font-variant-numeric: tabular-nums; }
+  .panel fieldset { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 10px 0 0; border: 0; border-top: 1px solid #333; }
+  .panel label { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .panel input[type='range'] { flex: 1; min-width: 90px; }
+  .panel output { min-width: 3.5em; text-align: right; opacity: 0.6; font-variant-numeric: tabular-nums; }
+  .panel select { background: #111; color: inherit; border: 1px solid #444; border-radius: 4px; font: inherit; }
+  .panel small { opacity: 0.55; }
+  .panel button { background: none; color: inherit; border: 1px solid #444; border-radius: 4px; padding: 4px 8px; cursor: pointer; font: inherit; }
+</style>
+
+<script>
+  import gsap from 'gsap';
+  import { SplitText } from 'gsap/SplitText';
+  gsap.registerPlugin(SplitText);
+
+  const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  const local = (v: number, a: number, b: number) => clamp((v - a) / (b - a), 0, 1);
+  const easeOut = gsap.parseEase('power3.out');
+  const easeIn = gsap.parseEase('power2.in');
+
+  // The site's phases (projects-reel.ts).
+  const HERO_END = 0.18;
+  const TEXT_START = 0.18;
+  const TEXT_END = 0.5;
+  const EXIT_START = 0.55;
+  const EXIT_END = 0.65;
+  const GRID_START = 0.65;
+  const STAGGER = 0.35;
+
+  // --- settings ---
+  const input = (id: string) => $<HTMLInputElement>(`#${id}`);
+  const num = (id: string) => Number(input(id).value);
+  const on = (id: string) => input(id).checked;
+  const outputs: Record<string, (v: number) => string> = {
+    'd-cell': (v) => `${v} px`,
+    'd-mix': (v) => `${Math.round(v * 100)} %`,
+    'd-scale': (v) => `${v}`,
+    'd-dirw': (v) => `${Math.round(v * 100)} %`,
+    'd-end': (v) => `${Math.round(v * 100)} %`,
+    'c-from': (v) => `${Math.round(v * 100)} %`,
+    'c-soft': (v) => `${v} car.`,
+    'g-alpha': (v) => (v === 0 ? 'invisible' : `${v} %`),
+    length: (v) => `${v} écrans`,
+  };
+  // Settings that change the dither's thresholds (rebuilt on change).
+  const DITHER_SHAPE = ['d-cell', 'd-mix', 'd-scale', 'd-dir', 'd-dirw'];
+
+  const track = $<HTMLElement>('.track');
+  const heroMove = $<HTMLElement>('.hero-move');
+  const heroImg = $<HTMLElement>('.hero-img');
+  const fade = $<HTMLElement>('.fade');
+  const canvas = $<HTMLCanvasElement>('.dither');
+  const gridWrap = $<HTMLElement>('.grid-lines');
+  const gridLines = Array.from(document.querySelectorAll<HTMLElement>('.grid-lines span'));
+  const label = $<HTMLElement>('.intro-label-line');
+  const progOut = $<HTMLElement>('#prog');
+
+  // Nothing renders until everything below is set up (the splits call
+  // render() straight away).
+  let ready = false;
+  // ?p=0.4 freezes the sequence at that point (screenshots) - not by
+  // scrolling: headless screenshots ignore the scroll position.
+  const forcedParam = new URLSearchParams(location.search).get('p');
+  const forcedP = forcedParam !== null ? Number(forcedParam) : null;
+
+  function sync(): void {
+    document.body.classList.toggle('dither-on', on('dither'));
+    document.body.classList.toggle('on-grid', on('grid'));
+    track.style.height = `${(num('length') + 1) * 100}vh`;
+    for (const [id, fmt] of Object.entries(outputs)) {
+      const out = document.getElementById(`${id}-out`);
+      if (out) out.textContent = fmt(num(id));
+    }
+  }
+  document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('.panel input, .panel select').forEach((el) => {
+    el.addEventListener('input', () => {
+      sync();
+      if (DITHER_SHAPE.includes(el.id)) buildThresholds();
+      lastDither = -1;
+      render();
+    });
+  });
+  $<HTMLElement>('#top').addEventListener('click', () => window.scrollTo(0, 0));
+  sync();
+
+  // Split texts: lines in masks; the intro's characters too (kept inside
+  // their words, so lines still break between words).
+  let heroLines: HTMLElement[] = [];
+  let introLines: HTMLElement[] = [];
+  let introChars: HTMLElement[] = [];
+  SplitText.create('.hero-body', { type: 'lines', mask: 'lines', autoSplit: true, onSplit(self) { heroLines = self.lines as HTMLElement[]; render(); } });
+  SplitText.create('.intro-body', {
+    type: 'lines,words,chars',
+    mask: 'lines',
+    autoSplit: true,
+    onSplit(self) {
+      introLines = self.lines as HTMLElement[];
+      introChars = self.chars as HTMLElement[];
+      render();
+    },
+  });
+
+  // Hero text arrival.
+  const heroIn = { p: forcedP !== null ? 1 : 0 };
+  if (forcedP === null) gsap.to(heroIn, { p: 1, duration: 1.4, delay: 0.3, ease: 'none', onUpdate: () => render() });
+
+  // --- Dither dissolve: one threshold per cell - Bayer 8x8 mixed with a
+  // smooth noise (patches), optionally pushed along a direction - drawn as
+  // ImageData at cell resolution and scaled up pixelated.
+  const B8 = (() => {
+    let m = [[0]];
+    for (let s = 1; s < 8; s *= 2) {
+      const n = Array.from({ length: s * 2 }, () => new Array<number>(s * 2).fill(0));
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+        const v = m[y][x] * 4;
+        n[y][x] = v; n[y][x + s] = v + 2; n[y + s][x] = v + 3; n[y + s][x + s] = v + 1;
+      }
+      m = n;
+    }
+    return m;
+  })();
+  const hash = (a: number, b: number) => {
+    let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const noise = (x: number, y: number) => {
+    const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const a = hash(x0, y0), b = hash(x0 + 1, y0), c = hash(x0, y0 + 1), d = hash(x0 + 1, y0 + 1);
+    return (a * (1 - sx) + b * sx) * (1 - sy) + (c * (1 - sx) + d * sx) * sy;
+  };
+  let thresholds = new Float32Array(0);
+  let tMin = 0;
+  let tMax = 1;
+  let image: ImageData | null = null;
+  function buildThresholds(): void {
+    const cell = num('d-cell');
+    const mix = num('d-mix');
+    // Patch size in CSS px, whatever the pixel size.
+    const scale = num('d-scale') / cell;
+    const dir = $<HTMLSelectElement>('#d-dir').value;
+    const dirW = dir === 'none' ? 0 : num('d-dirw');
+    const cols = Math.ceil(window.innerWidth / cell);
+    const rows = Math.ceil(window.innerHeight / cell);
+    canvas.width = cols;
+    canvas.height = rows;
+    thresholds = new Float32Array(cols * rows);
+    tMin = Infinity;
+    tMax = -Infinity;
+    const cx = cols / 2;
+    const cy = rows / 2;
+    const rMax = Math.hypot(cx, cy);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const n = noise(x / scale, y / scale) * 0.65 + noise(x / (scale * 0.3), y / (scale * 0.3)) * 0.35;
+      let v = ((B8[y & 7][x & 7] + 0.5) / 64) * (1 - mix) + n * mix;
+      if (dirW > 0) {
+        const r = Math.hypot(x - cx, y - cy) / rMax;
+        // Where it goes first = lowest value.
+        const d = dir === 'down' ? y / rows : dir === 'up' ? 1 - y / rows : dir === 'out' ? r : 1 - r;
+        v = v * (1 - dirW) + d * dirW;
+      }
+      thresholds[y * cols + x] = v;
+      if (v < tMin) tMin = v;
+      if (v > tMax) tMax = v;
+    }
+    image = canvas.getContext('2d')!.createImageData(cols, rows);
+    lastDither = -1;
+  }
+  // Ink (#111214) as RGBA in a little-endian Uint32.
+  const INK = (255 << 24) | (0x14 << 16) | (0x12 << 8) | 0x11;
+  let lastDither = -1;
+  buildThresholds();
+  window.addEventListener('resize', () => { buildThresholds(); render(); });
+  function drawDither(p: number): void {
+    if (!image) return;
+    const level = Math.round(p * 500) / 500;
+    if (level === lastDither) return;
+    lastDither = level;
+    const px = new Uint32Array(image.data.buffer);
+    // Normalised: 0 = nothing covered, 1 = all of it, whatever the settings.
+    const cut = level <= 0 ? -Infinity : tMin + level * (tMax - tMin) * 1.0001;
+    for (let i = 0; i < thresholds.length; i++) px[i] = thresholds[i] < cut ? INK : 0;
+    canvas.getContext('2d')!.putImageData(image, 0, 0);
+  }
+
+  function render(): void {
+    if (!ready) return;
+    const max = track.offsetHeight - window.innerHeight;
+    const p = forcedP ?? (max > 0 ? clamp(window.scrollY / max, 0, 1) : 0);
+    progOut.textContent = p.toFixed(2);
+
+    // Hero.
+    const heroP = local(p, 0, HERO_END);
+    gsap.set(heroMove, { yPercent: -11 * heroP, scale: 1 + 0.06 * heroP });
+    if (on('dither')) {
+      gsap.set(heroImg, { filter: 'none' });
+      gsap.set(fade, { opacity: 0 });
+      drawDither(local(heroP, 0, num('d-end')));
+    } else {
+      gsap.set(heroImg, { filter: `blur(${16 * heroP}px) brightness(${1 - 0.6 * heroP})` });
+      gsap.set(fade, { opacity: heroP });
+    }
+
+    // Hero text: in on arrival, out upwards with the hero.
+    const heroOut = local(p, 0, HERO_END * 0.7);
+    heroLines.forEach((line, i) => {
+      const s = heroLines.length > 1 ? (i / (heroLines.length - 1)) * STAGGER : 0;
+      const inP = easeOut(local(heroIn.p, s, s + 1 - STAGGER));
+      const outP = easeIn(local(heroOut, s, s + 1 - STAGGER));
+      gsap.set(line, { yPercent: (1 - inP) * 100 - outP * 100 });
+    });
+
+    // Intro lines: rise in (TEXT_START..), out (EXIT..). Lit by character:
+    // the lines rise faster, then the characters light up one after the
+    // other, each over `soft` characters' worth of scroll.
+    const chars = on('chars');
+    const textEnd = chars ? TEXT_START + (TEXT_END - TEXT_START) * 0.35 : TEXT_END;
+    const inP = local(p, TEXT_START, textEnd);
+    const outP = local(p, EXIT_START, EXIT_END);
+    introLines.forEach((line, i) => {
+      const s = introLines.length > 1 ? (i / (introLines.length - 1)) * STAGGER : 0;
+      const r = clamp(easeOut(local(inP, s, s + 1 - STAGGER)) - easeIn(local(outP, s, s + 1 - STAGGER)), 0, 1);
+      gsap.set(line, { yPercent: (1 - r) * 100 });
+      if (i === 0) gsap.set(label, { yPercent: (1 - r) * 100 });
+    });
+    const lit = local(p, TEXT_START + (TEXT_END - TEXT_START) * 0.2, EXIT_START);
+    const from = num('c-from');
+    const soft = num('c-soft');
+    const n = introChars.length;
+    introChars.forEach((c, i) => {
+      if (!chars) {
+        c.style.opacity = '';
+        return;
+      }
+      const cp = clamp((lit * (n + soft) - i) / soft, 0, 1);
+      c.style.opacity = String(from + (1 - from) * cp);
+    });
+
+    // Grid lines: on the grid, they come with the text at the chosen
+    // strength (0 = invisible), then reach the reel's usual 14% in its
+    // grid phase. Off the grid: the site as is.
+    const gridP = local(p, GRID_START, 1);
+    const alpha = on('grid') ? num('g-alpha') + (14 - num('g-alpha')) * gridP : 14;
+    gridWrap.style.setProperty('--grid-alpha', `${alpha}%`);
+    gridLines.forEach((line, i) => {
+      const s = (i / (gridLines.length - 1)) * 0.2;
+      let g = local(gridP, s, s + 0.8);
+      if (on('grid')) g = Math.max(g, easeOut(local(inP, s, s + 0.8)));
+      gsap.set(line, { scaleY: g });
+    });
+  }
+
+  function frame(): void {
+    render();
+    requestAnimationFrame(frame);
+  }
+  ready = true;
+  requestAnimationFrame(frame);
+</script>

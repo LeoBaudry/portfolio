@@ -4,6 +4,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
 import { CustomEase } from 'gsap/CustomEase';
 import { lenis } from '../scroll/smooth-scroll';
+import { createDitherDissolve, type DitherOptions } from '../animations/dither-dissolve';
 import { refreshMainVideos } from '../media/video';
 import { registerMorphLeaveHook } from '../transitions/morph';
 import { saveProjetsState } from '../projets/state';
@@ -51,7 +52,19 @@ const PARALLAX_ZOOM = 0.06;
  * inside the fixed-size frame, which looks like a bug more than an effect.
  * Flip to compare; only one should be "live" at a time.
  */
-const HERO_TRANSITION: 'fade' | 'blur-dark' = 'blur-dark';
+// 'dither' (picked 2026-12-19 in /lab/hero): the hero dissolves into the
+// dark in dithered patches, bottom first (animations/dither-dissolve.ts,
+// settings below) - no blur, no fade.
+const HERO_TRANSITION: 'fade' | 'blur-dark' | 'dither' = 'dither';
+const HERO_DITHER: DitherOptions = {
+  // 2 or 3 - Leo likes both.
+  cell: 2,
+  mix: 0.35,
+  scale: 40,
+  direction: 'up',
+  directionWeight: 0.45,
+  color: '#111214',
+};
 const HERO_BLUR_PX = 16; // max blur at full fade, blur-dark only
 const HERO_DARKEN = 0.6; // extra brightness reduction on top of the fade, blur-dark only
 
@@ -75,7 +88,19 @@ const PHASE_TEXT_EXIT_START = 0.55;
 const PHASE_TEXT_EXIT_END = 0.65;
 const PHASE_GRID_START = 0.65;
 const GRID_STAGGER_FRACTION = 0.2; // share of the grid phase spent staggering line starts
-const TEXT_LINE_STAGGER_FRACTION = 0.35; // share of the text in/out phase spent staggering line starts
+const TEXT_LINE_STAGGER_FRACTION = 0.35;
+// Intro text, tuned in /lab/hero (2026-12-19): its lines rise over this
+// share of the text phase, then its characters light up one by one - from
+// CHAR_LIGHT_START of the text phase to the exit - from CHAR_LIGHT_FROM
+// opacity, each over CHAR_LIGHT_SOFT characters' worth of scroll.
+const INTRO_RISE_SHARE = 0.35;
+const CHAR_LIGHT_START = 0.2;
+const CHAR_LIGHT_FROM = 0.2;
+const CHAR_LIGHT_SOFT = 1;
+// Grid lines' strength (% of the line colour): while they grow with the
+// intro text, and once fully in (the CSS's 25%).
+const GRID_ALPHA_TEXT = 2;
+const GRID_ALPHA = 25; // share of the text in/out phase spent staggering line starts
 
 // Same easing language as the rest of the site's mask reveals: power3.out
 // matches reveal-text.ts's EASE exactly (decelerate into place); power2.in
@@ -114,6 +139,16 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
   const sticky = section.querySelector<HTMLElement>('.reel-sticky');
   const heroImage = section.querySelector<HTMLElement>('.reel-hero-image');
   const heroFade = section.querySelector<HTMLElement>('.reel-hero-fade');
+  const heroDitherCanvas = section.querySelector<HTMLCanvasElement>('.reel-hero-dither');
+  const heroDither =
+    HERO_TRANSITION === 'dither' && heroDitherCanvas ? createDitherDissolve(heroDitherCanvas, HERO_DITHER) : null;
+  // Its thresholds take a moment to compute: done while idle, not on the
+  // first scroll.
+  if (heroDither) {
+    const prebuild = () => heroDither.resize();
+    if ('requestIdleCallback' in window) window.requestIdleCallback(prebuild, { timeout: 1500 });
+    else setTimeout(prebuild, 300);
+  }
   const introText = section.querySelector<HTMLElement>('.reel-intro-body');
   const introLabel = section.querySelector<HTMLElement>('.reel-intro-label-line');
   const heroText = section.querySelector<HTMLElement>('.reel-hero-body');
@@ -126,6 +161,7 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
   // (see its own "FIX" comment) and unrelated to this.
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let introLines: HTMLElement[] = [];
+  let introChars: HTMLElement[] = [];
   // Last intro progress applied (updateIntro). autoSplit re-splits on every
   // width change, and the fresh lines come in unmasked (yPercent 0) - left
   // alone they sat in the middle of the screen until the next scroll
@@ -133,12 +169,15 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
   let introProgressNow = 0;
   if (introText) {
     SplitText.create(introText, {
-      type: 'lines',
+      // Characters too, for their lighting (placeIntroLines) - kept inside
+      // their words, so lines still break between words.
+      type: 'lines,words,chars',
       linesClass: 'reel-intro-line',
       mask: 'lines',
       autoSplit: true,
       onSplit(self) {
         introLines = self.lines as HTMLElement[];
+        introChars = self.chars as HTMLElement[];
         if (!reducedMotion) placeIntroLines(introProgressNow);
         introText.style.visibility = 'visible';
       },
@@ -282,6 +321,8 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
   const handleResize = () => {
     window.clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
+      // The hero's dither, at the new size (keeps its coverage).
+      heroDither?.resize();
       const cols = parseInt(getComputedStyle(sticky!).getPropertyValue('--cols'), 10) || 5;
       if (cols === builtCols) return;
       builtCols = cols;
@@ -691,23 +732,44 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
         gsap.set(heroImage, { yPercent, scale });
       }
     }
-    if (heroFade) gsap.set(heroFade, { opacity: heroP });
+    if (heroDither) {
+      heroDither.draw(heroP);
+      // Solid once fully covered (as the fade was): whatever sits behind
+      // never shows through.
+      if (heroFade) gsap.set(heroFade, { opacity: heroP >= 1 ? 1 : 0 });
+    } else if (heroFade) gsap.set(heroFade, { opacity: heroP });
 
     placeIntroLines(introProgress);
     placeHeroLines(introProgress);
 
+    // The grid lines grow with the intro text, barely visible (the text
+    // sits on their columns), then strengthen to their usual look over the
+    // grid phase, before the curtain.
     const gridP = localProgress(introProgress, PHASE_GRID_START, 1);
+    const textRiseP = localProgress(introProgress, PHASE_TEXT_START, introTextRiseEnd());
+    if (gridLinesContainer) {
+      gridLinesContainer.style.setProperty('--grid-alpha', `${GRID_ALPHA_TEXT + (GRID_ALPHA - GRID_ALPHA_TEXT) * gridP}%`);
+    }
     const lineWindow = 1 - GRID_STAGGER_FRACTION;
     gridlines.forEach((line, i) => {
       const lineStart = gridlines.length > 1 ? (i / (gridlines.length - 1)) * GRID_STAGGER_FRACTION : 0;
-      const lineProgress = localProgress(gridP, lineStart, lineStart + lineWindow);
+      const lineProgress = Math.max(
+        localProgress(gridP, lineStart, lineStart + lineWindow),
+        TEXT_REVEAL_EASE(localProgress(textRiseP, lineStart, lineStart + lineWindow))
+      );
       gsap.set(line, { scaleY: lineProgress });
     });
   }
 
+  // The intro lines rise over the first part of the text phase only; the
+  // rest of it lights the characters (placeIntroLines).
+  function introTextRiseEnd(): number {
+    return PHASE_TEXT_START + (PHASE_TEXT_END - PHASE_TEXT_START) * INTRO_RISE_SHARE;
+  }
+
   function placeIntroLines(introProgress: number): void {
     introProgressNow = introProgress;
-    const textInP = localProgress(introProgress, PHASE_TEXT_START, PHASE_TEXT_END);
+    const textInP = localProgress(introProgress, PHASE_TEXT_START, introTextRiseEnd());
     const textOutP = localProgress(introProgress, PHASE_TEXT_EXIT_START, PHASE_TEXT_EXIT_END);
     // The mask (each line's auto-generated overflow:clip wrapper, see the
     // SplitText call above) never moves - the line itself translates inside
@@ -732,6 +794,18 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
         if (i === 0 && introLabel) gsap.set(introLabel, { yPercent: (1 - lineReveal) * 100 });
       });
     }
+    // Characters light up one after the other, from dim, as the scroll
+    // goes on (Leo, 2026-12-19: from 20%, each over one character's worth).
+    const lit = localProgress(
+      introProgress,
+      PHASE_TEXT_START + (PHASE_TEXT_END - PHASE_TEXT_START) * CHAR_LIGHT_START,
+      PHASE_TEXT_EXIT_START
+    );
+    const count = introChars.length;
+    introChars.forEach((char, i) => {
+      const cp = clamp((lit * (count + CHAR_LIGHT_SOFT) - i) / CHAR_LIGHT_SOFT, 0, 1);
+      char.style.opacity = String(CHAR_LIGHT_FROM + (1 - CHAR_LIGHT_FROM) * cp);
+    });
   }
 
   // Hero statement: in from below (arrival), out through the top as the
