@@ -1,0 +1,41 @@
+---
+// Subtle "fake 3D" on a mockup photo: <img-auto-parallax> reading the
+// precomputed depth map next to it (photo.depth.png, `npm run depth`).
+// Fills its container like an object-fit: cover image. Kept deliberately
+// small: low strength, slow follow, fixed zoom (no breathing), hover only.
+// Without WebGL/depth it stays a plain image.
+interface Props {
+  src: string;
+  alt: string;
+  /** Max shift, fraction of the image height. Above ~0.03 edges start to streak. */
+  strength?: number;
+  /** Depth (0 far – 1 near) that stays still: put it on the artwork. */
+  focus?: number;
+  /** Depth of field, 0–1: blurs what's away from `focus`. WebGPU only (ignored in the WebGL fallback). */
+  focusBlur?: number;
+  class?: string;
+}
+const { src, alt, strength = 0.015, focus = 0.6, focusBlur = 0, class: className } = Astro.props;
+const depth = src.replace(/\.\w+$/, '.depth.png');
+---
+
+<img-auto-parallax
+  class:list={['depth-mockup', className]}
+  src={src}
+  src-depth={depth}
+  alt={alt}
+  strength={strength}
+  focus-depth={focus}
+  focus-blur={focusBlur}
+  zoom="fixed"
+  smoothing="400"
+  trigger="hover"
+></img-auto-parallax>
+
+<style>
+  .depth-mockup { display: block; width: 100%; height: 100%; object-fit: cover; }
+</style>
+
+<script>
+  import 'img-auto-parallax/define';
+</script>

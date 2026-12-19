@@ -1,8 +1,7 @@
 ---
 import { ClientRouter } from 'astro:transitions';
 import '../styles/global.css';
-import { GRID_COLS, logoStrokes, logoViewBox } from '../utils/logo';
-import loaderScript from '../scripts/loader/loader-inline.js?raw';
+import SiteLoader from '../components/loader/SiteLoader.astro';
 import Menu from '../components/menu/Menu.astro';
 import PageTransition from '../components/transitions/PageTransition.astro';
 
@@ -14,13 +13,6 @@ interface Props {
 
 const { title = 'Portfolio', pageName } = Astro.props;
 const menuPosition = Astro.url.pathname === '/' ? 'top' : 'bottom';
-
-// Site-entry loader: the logo's stroke geometry is shared with the page
-// transition (utils/logo.ts), computed at build time so the masks exist in
-// the HTML and the strokes can animate (pure CSS) from the first paint.
-// See loader/loader-inline.js for what drives the count, line, grid and
-// exit.
-const LOADER_COLS = GRID_COLS;
 ---
 
 <html lang="en">
@@ -58,61 +50,11 @@ const LOADER_COLS = GRID_COLS;
     <Menu pageName={pageName} position={menuPosition} />
 
     <!--
-      Site-entry loader. The markup (logo masks included) is complete in the
-      HTML and the strokes slide in with a CSS animation, so it's alive from
-      the first paint; the inline script right below it runs everything else
-      (count, line, grid, orange, column exit) while the page's JS bundle is
-      still downloading; loader/loader.ts only inits the page as the columns
-      start clearing. Stacking, back to front: columns (the background, each
-      with its orange fill) -> bottom line -> grid lines -> logo + count. Persisted and only ever
-      hidden after it plays, never removed - see loader/loader.ts.
+      Site-entry loader (the flame loader): markup, the inline script that
+      measures the real load, and the small module that draws it - before
+      the bundle below. See components/loader/SiteLoader.astro.
     -->
-    <div
-      id="site-loader"
-      class="site-loader"
-      role="progressbar"
-      aria-label="Loading"
-      aria-busy="true"
-      data-sim={import.meta.env.DEV ? '' : undefined}
-      transition:persist="site-loader"
-      transition:animate="none"
-    >
-      <div class="site-loader-cols" aria-hidden="true">
-        {Array.from({ length: LOADER_COLS }, () => (
-          <span class="site-loader-col"><span class="site-loader-col-fill" /></span>
-        ))}
-      </div>
-      <div class="site-loader-logo">
-        <svg viewBox={logoViewBox} aria-hidden="true">
-          <defs>
-            {logoStrokes.map((stroke, i) => (
-              <clipPath id={`site-loader-mask-${i}`}><path d={stroke.d} /></clipPath>
-            ))}
-          </defs>
-          {logoStrokes.map((stroke, i) => (
-            <g clip-path={`url(#site-loader-mask-${i})`}>
-              <g
-                class="site-loader-stroke"
-                style={`--i: ${i}; --from-x: ${-stroke.travel.x}px; --from-y: ${-stroke.travel.y}px`}
-                data-out={`${stroke.travel.x} ${stroke.travel.y}`}
-              >
-                <path d={stroke.d} />
-              </g>
-            </g>
-          ))}
-        </svg>
-      </div>
-      <div class="site-loader-bar" aria-hidden="true"></div>
-      <div class="site-loader-grid" aria-hidden="true">
-        {Array.from({ length: LOADER_COLS }, () => <span class="site-loader-gridline" />)}
-      </div>
-      <div class="site-loader-count" aria-hidden="true">
-        {['0', '0', '1'].map((d, i) => (
-          <span class:list={['site-loader-digit', { 'is-leading': i < 2 }]}><span>{d}</span></span>
-        ))}
-      </div>
-    </div>
-    <script is:inline set:html={loaderScript} />
+    <SiteLoader />
 
     <PageTransition />
 

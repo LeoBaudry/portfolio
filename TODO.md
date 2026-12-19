@@ -3,7 +3,48 @@
 Ordered so that each step only builds on finished ones. Items marked
 (Figma) wait on a mockup from Leo before any code.
 
-## Next session (written 2026-11-14) - spark loader: text
+## NEXT TASK (asked 2026-11-15) - texture the page-transition background
+
+Leo: when the page-to-page transition plays, the coloured background of
+the wipe (#page-wipe, components/transitions/PageTransition.astro +
+scripts/transitions/page-wipe.ts) should be TEXTURED, not flat. Read the
+existing wipe first. Natural fit: the same family as the loader (bayer16
+"Dither 16 léger" / soft-light grain from site-flame-glsl.ts, palette
+Serré doux) so loader and transition read as one system - propose 2-3
+textures (CSS/SVG noise or dither tile vs WebGL) and let Leo pick. Keep it
+cheap (it plays on every navigation; no blend over video - see memory),
+and give it its own leave animation (mask-hide rule).
+
+## Next session (written 2026-11-15) - flame loader is now the REAL loader
+
+Done 2026-11-15 (Part 5, item 2 below): components/loader/SiteLoader.astro
+(markup + responsive CSS) + loader-inline.js (now only measures the real
+load + owns window.__siteLoader, claim()) + loader/flame/site-flame.ts
+(raw WebGL2, no three/GSAP, 23 KB / 9.8 KB gz, runs before the bundle) +
+site-flame-glsl.ts (the lab's final look with every pick baked in).
+Responsive: CSS places/sizes .site-loader-logo, the shader reads its box;
+phones (<= 600): logo up at 38 %, index in the right column's lower half,
+log in the left column (no line numbers); short landscape: 3 log lines.
+No WebGL2 / context lost: same sequence without the flame (paper logo,
+flat accent rising). Floor = the index's entrance (~1.4 s), no other min.
+Dev: ?loader-sim=6 (fake load), ?loader-p=0.7&loader-xt=1300 (frozen
+frame). Screenshot-checked 1500x900 / 500x900 / 820x1180 / 844x390 +
+exit frames; full real-time run NOT seen end to end (headless too slow,
+Chrome extension down) -> FIRST: Leo tests a hard refresh + ?loader-sim=6.
+Lab /lab/spark unchanged - port look changes to site-flame-glsl.ts by hand.
+Leo: responsive OK; fast loads ugly (text + flame too fast) -> shown
+progress capped at 0 -> 100 % in 5 s (site-flame.ts MIN_LOAD), strikes /
+jolts every 5-15 % of that paced progress. Leo: 3 s instead; ground back
+to the lab's #111111 (not ink #111214); sizes = the lab's (120 px logo,
+10.5 px text) on every screen, no vw scaling.
+Leo (slow 4G, dev): seconds of nothing, jump to 55 %, pause, 100 % ->
+(1) site-flame is now an esbuild IIFE INLINED in the HTML
+(flame/inline-bundle.ts + site-flame-entry.ts; as a module it waited on
+the ClientRouter module's import graph); (2) creep: shown progress drifts
+up to 15 % ahead of the measured one while it stalls. esbuild added as
+devDependency. Ask Leo for a build+preview slow-4G test (dev = unbundled).
+
+## Previous (written 2026-11-14) - spark loader: text
 
 /lab/spark is "pas mal" for Leo: ground + flame logo, grid lines (HTML),
 right index (projects tracklist), count bottom right, Flamme layer wipe,
@@ -111,7 +152,7 @@ Paliers - his pick still to come), columns clear. Details: item 2 below.
    (A view-switcher ghost
    on the homepage after the CSS hot update went away with Ctrl+Shift+R -
    likely HMR on the persisted menu; watch for it on normal navigation.)
-2. [ ] Part 5: integrate into the real site loader. Brûlure picked
+2. [x] Part 5 (DONE 2026-11-15, see top): integrate into the real site loader. Brûlure picked
    (Subtil). FINAL LOOK (2026-11-15) to carry over exactly - see the
    lab defaults in spark.ts: palette Serré doux; flame texture Dither 16
    léger, Soft light 30 %, zones Paliers tramés; width 1.7, colours

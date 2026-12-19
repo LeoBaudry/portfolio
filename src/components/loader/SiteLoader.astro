@@ -1,0 +1,530 @@
+---
+// Site-entry loader - the flame loader from /lab/spark (final look approved
+// by Leo 2026-11-15). Three parts:
+//  - this markup + CSS: everything that can show from the first paint (ink
+//    columns, a ghost of the logo, index, count at 001, grid at 0, bar);
+//  - loader/loader-inline.js, inlined right below: measures the REAL load
+//    from the start and owns window.__siteLoader's promises;
+//  - loader/flame/site-flame.ts (raw WebGL2, no three.js), bundled by
+//    esbuild and INLINED right after (flame/inline-bundle.ts) so it starts
+//    at once, waiting on no other script: flame, count, index, log, grid,
+//    exit. Without WebGL2 it plays the same thing minus the flame.
+// loader/loader.ts (in the bundle) inits the page as the columns clear and
+// hides the panel once they're gone.
+//
+// Responsive: the logo is placed and sized by CSS (.site-loader-logo) and
+// the shader reads its box, so every layout below is CSS only.
+import fs from 'node:fs';
+import { GRID_COLS, logoStrokes, logoViewBox } from '../../utils/logo';
+import loaderScript from '../../scripts/loader/loader-inline.js?raw';
+import { siteFlameScript } from '../../scripts/loader/flame/inline-bundle';
+import projets from '../../data/projets.json';
+
+// Index (right; Leo's ref src/assets/images/inspi, a glowing tracklist in
+// "acts"): the real projects grouped by year, newest first, numbered in roman
+// numerals across the whole list. Every row - headings too - is one
+// .site-loader-ix-row, lit in turn by the load.
+const ROMAN: [number, string][] = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+const roman = (n: number) => ROMAN.reduce((s, [v, r]) => { while (n >= v) { s += r; n -= v; } return s; }, '');
+const years = [...new Set(projets.map((p) => p.annee))].sort((a, b) => Number(b) - Number(a));
+let n = 0;
+const groups = years.map((year) => ({
+  year,
+  items: projets.filter((p) => p.annee === year).map((p) => ({ num: roman(++n), titre: p.titre })),
+}));
+let row = 0;
+const flameScript = await siteFlameScript();
+
+// Log (bottom left): the site's REAL asset files - cover, first image and
+// video of each project, newest first (Leo: all 49 scrolled too fast) -
+// with their size on disk. Read at build time.
+const diskPath = (p: string) => (p.startsWith('/images/') ? `src/assets${p}` : `public${p}`);
+const sizeOf = (p: string) => {
+  try {
+    return fs.statSync(diskPath(p)).size;
+  } catch {
+    return 0;
+  }
+};
+const assets = [...projets]
+  .sort((a, b) => Number(b.annee) - Number(a.annee))
+  .flatMap((p) => [p.main.desktop, p.images[0], p.main.video.desktop])
+  .map((p) => [p.replace('/images/projects/', ''), sizeOf(p)] as [string, number]);
+---
+
+<!--
+  Persisted and only ever hidden after it plays, never removed - see
+  loader/loader.ts. Stacking, back to front: columns (the ink background
+  until the canvas draws, each with an accent fill for the no-WebGL exit)
+  -> logo ghost (until the canvas draws) -> canvas -> grid lines -> bar,
+  index, log, count.
+-->
+<div
+  id="site-loader"
+  class="site-loader"
+  role="progressbar"
+  aria-label="Loading"
+  aria-busy="true"
+  data-sim={import.meta.env.DEV ? '' : undefined}
+  transition:persist="site-loader"
+  transition:animate="none"
+>
+  <div class="site-loader-cols" aria-hidden="true">
+    {Array.from({ length: GRID_COLS }, () => (
+      <span class="site-loader-col"><span class="site-loader-col-fill" /></span>
+    ))}
+  </div>
+  <div class="site-loader-logo" aria-hidden="true">
+    <svg viewBox={logoViewBox}>
+      {logoStrokes.map((stroke) => <path d={stroke.d} />)}
+    </svg>
+  </div>
+  <canvas class="site-loader-canvas" aria-hidden="true"></canvas>
+  <div class="site-loader-grid" aria-hidden="true">
+    {Array.from({ length: GRID_COLS }, () => <span class="site-loader-gridline" />)}
+  </div>
+  <div class="site-loader-bar" aria-hidden="true"><div class="site-loader-bar-fill"></div></div>
+  <div class="site-loader-ix-win" aria-hidden="true">
+    <ol class="site-loader-ix">
+      <li class="site-loader-ix-row is-head" style={`--i:${row++}`}>
+        <span class="site-loader-ix-in">Index&nbsp;&nbsp;{String(projets.length).padStart(2, '0')}</span>
+      </li>
+      {groups.map((g) => (
+        <>
+          <li class="site-loader-ix-row is-head is-gap" style={`--i:${row++}`}>
+            <span class="site-loader-ix-in">{g.year}</span>
+          </li>
+          {g.items.map((it) => (
+            <li class="site-loader-ix-row" style={`--i:${row++}`}>
+              <span class="site-loader-ix-in"><span>{it.num}</span><span>{it.titre}</span></span>
+            </li>
+          ))}
+        </>
+      ))}
+    </ol>
+  </div>
+  <ol class="site-loader-log" aria-hidden="true" data-assets={JSON.stringify(assets)}></ol>
+  <div class="site-loader-count" aria-hidden="true">
+    {['0', '0', '1'].map((d, i) => (
+      <span class:list={['site-loader-digit', { 'is-leading': i < 2 }]}><span>{d}</span></span>
+    ))}
+  </div>
+</div>
+<script is:inline set:html={loaderScript} />
+<script is:inline set:html={flameScript} />
+
+<style is:global>
+  /* Global: site-flame.ts creates log lines and digits at runtime. */
+  .site-loader {
+    /* "Serré doux", the flame's palette (site-flame-glsl.ts PAL): glows of
+       the lit index / log rows and count, and the load bar */
+    --sl-glow-a: 235 105 76; /* #EB694C */
+    --sl-glow-b: 222 91 68; /* #DE5B44 */
+    --sl-glow-c: 247 120 88; /* #F77858 */
+    --sl-cream: #f0e3c0;
+    --sl-cream-live: #eeceab;
+    --sl-gutter: clamp(20px, 3vw, 48px);
+    /* the lab's sizes, on every screen (Leo: scaled with the width they
+       read bigger than the lab's); only short screens shrink the logo,
+       phones have their own (below) */
+    --sl-logo-h: min(120px, 22vh);
+    --sl-logo-y: 50%;
+    --sl-mono-size: 10.5px;
+    position: fixed;
+    inset: 0;
+    z-index: 300;
+    overflow: hidden;
+    color: var(--color-text);
+  }
+
+  .site-loader[hidden] {
+    display: none;
+  }
+
+  /* No scrolling while the loader is up - from the very first paint, before
+     any JS has run. */
+  html:has(#site-loader:not([hidden])) {
+    overflow: hidden;
+  }
+
+  /* The ink background until the canvas draws (and its 5 / 3 / 2 columns
+     clear with the canvas's in the exit). The -1px overlap keeps sub-pixel
+     seams from showing the page. */
+  .site-loader-cols {
+    position: absolute;
+    inset: 0;
+    display: flex;
+  }
+
+  .site-loader-col {
+    position: relative;
+    flex: 1;
+    margin-right: -1px;
+    /* = the shader's ground (the lab's #111111, not the site's ink #111214:
+       Leo saw the difference) */
+    background: #111111;
+    overflow: hidden;
+    transform-origin: top;
+  }
+
+  .site-loader-col:last-child {
+    margin-right: 0;
+  }
+
+  /* No-WebGL exit only: the flat accent rises in place of the flame layer. */
+  .site-loader-col-fill {
+    position: absolute;
+    inset: 0;
+    background: var(--color-accent);
+    transform: scaleY(0);
+    transform-origin: bottom;
+  }
+
+  /* Places and sizes the logo - the shader reads this box. Shown itself
+     only until the canvas's first frame: the ghost's own colour (ink +
+     0.024), or paper without WebGL. */
+  .site-loader-logo {
+    position: absolute;
+    z-index: 1;
+    left: 50%;
+    top: var(--sl-logo-y);
+    height: var(--sl-logo-h);
+    aspect-ratio: 70 / 71;
+    transform: translate(-50%, -50%);
+  }
+
+  .site-loader-logo svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .site-loader-logo path {
+    fill: #171717;
+  }
+
+  .site-loader.has-gl .site-loader-logo {
+    visibility: hidden;
+  }
+
+  .site-loader.is-nogl .site-loader-logo path {
+    fill: var(--color-text);
+  }
+
+  .site-loader-canvas {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .site-loader.is-nogl .site-loader-canvas {
+    display: none;
+  }
+
+  /* The homepage reel's columns, drawn up from the bottom with the load;
+     in the exit each clears with its column, from the top. */
+  .site-loader-grid {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    pointer-events: none;
+  }
+
+  .site-loader-gridline {
+    flex: 1;
+    border-right: 1px solid color-mix(in srgb, var(--color-line) 12%, transparent);
+    transform: scaleY(0);
+    transform-origin: bottom;
+  }
+
+  .site-loader-gridline:last-child {
+    border-right: none;
+  }
+
+  @media (max-width: 900px) {
+    .site-loader-col:nth-child(n + 4),
+    .site-loader-gridline:nth-child(n + 4) {
+      display: none;
+    }
+
+    .site-loader-col:nth-child(3) {
+      margin-right: 0;
+    }
+
+    .site-loader-gridline:nth-child(3) {
+      border-right: none;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .site-loader-col:nth-child(n + 3),
+    .site-loader-gridline:nth-child(n + 3) {
+      display: none;
+    }
+
+    .site-loader-col:nth-child(2) {
+      margin-right: 0;
+    }
+
+    .site-loader-gridline:nth-child(2) {
+      border-right: none;
+    }
+  }
+
+  /* Load bar: full width on the bottom edge. The fill is a full-width strip
+     slid in from the left, so its hot end stays the head - the flame palette
+     along the old shader bar's heat curve. Slides out down with the logo. */
+  .site-loader-bar {
+    position: absolute;
+    z-index: 4;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 6px;
+    overflow: hidden;
+    background: rgb(255 255 255 / 0.06);
+    transition: transform 0.35s cubic-bezier(0.7, 0, 0.84, 0);
+  }
+
+  .site-loader-bar.is-out {
+    transform: translateY(100%);
+  }
+
+  .site-loader-bar-fill {
+    width: 100%;
+    height: 100%;
+    transform: translateX(-100%);
+    background: linear-gradient(to left, #ffc4a4 0, #ffa683 29px, #fe8b67 67px, #f77858 117px, #eb694c 198px, #de5b44 411px, #cc5141 100%);
+  }
+
+  /* ---------- Index (right, everything flush right): small mono caps,
+     roman numerals at the block's left. Unlit rows are barely there; a lit
+     row is a neon tube (--neon from site-flame.ts: ignition misfires, rare
+     sputters); the live row flickers (--flk). It scrolls so the live row
+     sits on the window's centre line (--ix-y), fading out towards the top.
+     Each row is its own mask: rows rise in from the first paint and leave
+     up through it with the logo. */
+  .site-loader-ix-win {
+    position: absolute;
+    z-index: 4;
+    top: 0;
+    bottom: 0;
+    right: var(--sl-gutter);
+    width: 16em;
+    pointer-events: none;
+    font: 400 var(--sl-mono-size) / 1.5 var(--font-mono);
+    -webkit-mask-image: linear-gradient(transparent 10%, #000 30%);
+    mask-image: linear-gradient(transparent 10%, #000 30%);
+  }
+
+  .site-loader-ix {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 42%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    transform: translateY(var(--ix-y, -50%));
+    transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .site-loader-ix-row {
+    overflow: hidden;
+  }
+
+  .site-loader-ix-row.is-gap {
+    margin-top: 1.6em;
+  }
+
+  .site-loader-ix-in {
+    display: flex;
+    justify-content: space-between;
+    gap: 2em;
+    color: var(--sl-cream);
+    opacity: 0.16;
+    animation: site-loader-row-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i) * 45ms) both;
+    transition: opacity 0.25s steps(2), text-shadow 0.25s steps(2), color 0.25s steps(2);
+  }
+
+  .site-loader-ix-row.is-head .site-loader-ix-in {
+    justify-content: flex-end;
+  }
+
+  @keyframes site-loader-row-in {
+    from { transform: translateY(105%); }
+    to { transform: translateY(0); }
+  }
+
+  @keyframes site-loader-row-out {
+    from { transform: translateY(0); }
+    to { transform: translateY(-105%); }
+  }
+
+  .site-loader-ix-row.is-lit .site-loader-ix-in,
+  .site-loader-log-line.is-lit .site-loader-log-in {
+    opacity: calc(0.22 + 0.78 * var(--neon, 1));
+    color: var(--sl-cream);
+    transition: none;
+    text-shadow:
+      0 0 6px rgb(var(--sl-glow-a) / calc(0.75 * var(--neon, 1))),
+      0 0 16px rgb(var(--sl-glow-b) / calc(0.55 * var(--neon, 1)));
+  }
+
+  .site-loader-ix-row.is-live .site-loader-ix-in,
+  .site-loader-log-line.is-live .site-loader-log-in {
+    opacity: calc(0.55 + 0.45 * var(--flk, 1));
+    color: var(--sl-cream-live);
+    text-shadow:
+      0 0 calc(4px + 6px * var(--flk, 1)) rgb(var(--sl-glow-c) / 0.9),
+      0 0 18px rgb(var(--sl-glow-b) / 0.6);
+  }
+
+  .site-loader-ix.is-out .site-loader-ix-in {
+    animation: site-loader-row-out 0.8s cubic-bezier(0.7, 0, 0.84, 0) calc(var(--i) * 35ms) both;
+  }
+
+  /* ---------- Log (bottom left, across from the count): the site's real
+     files, one line each, the last 5 shown; a new one rises in at the
+     bottom and pushes the stack up (--log-y), the oldest fading out at the
+     top. The live line counts its bytes up and flickers; done ones light
+     up as neon with their final size. */
+  .site-loader-log {
+    position: absolute;
+    z-index: 4;
+    left: var(--sl-gutter);
+    bottom: 1.25rem;
+    width: min(22em, 40vw);
+    height: calc(5 * 1.5em);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+    pointer-events: none;
+    font: 400 var(--sl-mono-size) / 1.5 var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    -webkit-mask-image: linear-gradient(transparent, #000 45%);
+    mask-image: linear-gradient(transparent, #000 45%);
+  }
+
+  .site-loader-log-line {
+    flex: none;
+    overflow: hidden;
+    transform: translateY(var(--log-y, 0));
+  }
+
+  .site-loader-log-in {
+    display: flex;
+    gap: 1.2em;
+    color: var(--sl-cream);
+    opacity: 0.16;
+    animation: site-loader-row-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .site-loader-log-n {
+    opacity: 0.55;
+  }
+
+  .site-loader-log-t {
+    flex: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .site-loader-log-s {
+    min-width: 8ch;
+    text-align: right;
+  }
+
+  .site-loader-log.is-out .site-loader-log-in {
+    animation: site-loader-row-out 0.8s cubic-bezier(0.7, 0, 0.84, 0) calc(var(--i, 0) * 35ms) both;
+  }
+
+  /* ---------- Count: 001 -> 100, bottom right. Each digit slot is its own
+     mask (outgoing and incoming digits share one grid cell); leading zeros
+     dimmed. */
+  .site-loader-count {
+    position: absolute;
+    z-index: 4;
+    right: var(--sl-gutter);
+    bottom: 1.25rem;
+    display: flex;
+    pointer-events: none;
+    font: 400 clamp(1.25rem, 2.4vw, 2rem) / 1 var(--font-mono);
+    color: var(--sl-cream);
+    text-shadow: 0 0 10px rgb(var(--sl-glow-b) / 0.45);
+  }
+
+  .site-loader-digit {
+    display: grid;
+    width: 1ch;
+    height: 1em;
+    overflow: hidden;
+  }
+
+  .site-loader-digit > span {
+    grid-area: 1 / 1;
+    transition: opacity 0.4s;
+  }
+
+  .site-loader-digit.is-leading > span {
+    opacity: 0.3;
+  }
+
+  /* ---------- Phones (2 columns): the logo moves up; the index takes the
+     right column's lower half (its live line low, fading out well below the
+     logo), the log the left column's bottom. */
+  @media (max-width: 600px) {
+    .site-loader {
+      --sl-gutter: 16px;
+      --sl-logo-h: min(92px, 16vh);
+      --sl-logo-y: 38%;
+    }
+
+    .site-loader-ix-win {
+      width: min(16em, calc(50vw - 2 * var(--sl-gutter)));
+      -webkit-mask-image: linear-gradient(transparent 52%, #000 64%, #000 84%, transparent 93%);
+      mask-image: linear-gradient(transparent 52%, #000 64%, #000 84%, transparent 93%);
+    }
+
+    .site-loader-ix {
+      top: 72%;
+    }
+
+    .site-loader-ix-in {
+      gap: 1em;
+    }
+
+    .site-loader-log {
+      width: calc(50vw - 2 * var(--sl-gutter));
+      font-size: 9.5px;
+    }
+
+    .site-loader-log-n {
+      display: none;
+    }
+
+    .site-loader-log-in {
+      gap: 0.8em;
+    }
+  }
+
+  /* Short landscape screens (phones on their side): the log's 5 lines and
+     the index's top fade need the height - fewer log lines. */
+  @media (max-height: 460px) and (min-width: 601px) {
+    .site-loader-log {
+      height: calc(3 * 1.5em);
+    }
+  }
+</style>

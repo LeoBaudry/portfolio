@@ -1,10 +1,11 @@
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { toggleScrollLock } from '../transitions/page-wipe';
 
-// Site-entry loader, second half. #site-loader (Layout.astro) is server-
+// Site-entry loader, last part. #site-loader (SiteLoader.astro) is server-
 // rendered and covers the viewport from the first paint; its whole
-// animation, exit included, runs from loader/loader-inline.js, inlined in the
-// HTML so it's alive while this bundle is still downloading. This half only
+// animation, exit included, runs from loader/flame/site-flame.ts (a small
+// module that runs before this bundle; loader/loader-inline.js, inlined in
+// the HTML, measures the real progress from the start). This part only
 // hooks the page in: init it as the loader's columns start clearing, then
 // hide the panel once they're gone.
 //
@@ -20,7 +21,19 @@ import { toggleScrollLock } from '../transitions/page-wipe';
 
 declare global {
   interface Window {
-    __siteLoader?: { reveal: Promise<void>; uncovered: Promise<void>; done: Promise<void> };
+    // set up by loader/loader-inline.js
+    __siteLoader?: {
+      reveal: Promise<void>;
+      uncovered: Promise<void>;
+      done: Promise<void>;
+      /** performance.now() when the HTML started parsing. */
+      start: number;
+      reduced: boolean;
+      /** Real load progress, 0-1. */
+      progress(now?: number): number;
+      /** Taken once by loader/flame/site-flame.ts (null after, or under reduced motion). */
+      claim(): { reveal: () => void; uncovered: () => void; done: () => void } | null;
+    };
   }
 }
 

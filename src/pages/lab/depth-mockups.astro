@@ -1,0 +1,55 @@
+---
+// Depth effect on the project mockups (src/components/DepthMockup.astro),
+// on the mockups picked for it. Dev-only, standalone like the other
+// lab pages.
+import DepthMockup from '../../components/DepthMockup.astro';
+if (import.meta.env.PROD) return Astro.redirect('/');
+
+const DIR = '/images/test-mockups';
+// depth: null = plain image. Only the business cards keep the effect (Leo's pick).
+// focus = the depth that stays still: the artwork's own depth, so the print
+// doesn't warp. focusBlur = depth of field (WebGPU only).
+const mockups = [
+  { file: '3-business-cards.jpg', alt: 'Trois cartes de visite posées à plat sur du papier', depth: { strength: 0.02, focus: 0.6, focusBlur: 0.4 } },
+  { file: '3-posters-mockup.png', alt: 'Trois affiches éclairées dans un couloir de métro', depth: null },
+  { file: 'poster-vert.jpg', alt: 'Affiche verte collée sur un pilier en béton', depth: null },
+  { file: 'poster-blanc.jpg', alt: 'Affiche dans un abribus, une passante devant', depth: null },
+  { file: 'poster-rouge-mockup.jpg', alt: 'Affiche rouge sur un panneau au bord d’une route arborée', depth: null },
+];
+---
+
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Depth mockups lab</title>
+  </head>
+  <body>
+    <p class="intro">Survole les images. Effet actif seulement sur celles marquées « relief ».</p>
+    <main>
+      {mockups.map((m) => (
+        <figure>
+          <div class="frame">
+            {m.depth
+              ? <DepthMockup src={`${DIR}/${m.file}`} alt={m.alt} strength={m.depth.strength} focus={m.depth.focus} focusBlur={m.depth.focusBlur} />
+              : <img src={`${DIR}/${m.file}`} alt={m.alt} />}
+          </div>
+          <figcaption>
+            <code>{m.file}</code>
+            <span>{m.depth ? `relief · ${m.depth.strength} / ${m.depth.focus}` : 'image fixe'}</span>
+          </figcaption>
+        </figure>
+      ))}
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  html, body { margin: 0; background: #111214; color: #f5f4f1; font: 14px/1.4 system-ui, sans-serif; }
+  .intro { margin: 24px 16px 0; opacity: 0.55; font-size: 12px; }
+  main { display: flex; flex-direction: column; gap: 64px; padding: 24px 16px 200px; }
+  figure { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+  .frame { overflow: hidden; width: 100%; height: min(85vh, 52vw); background: #1b1c1f; }
+  .frame > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  figcaption { display: flex; gap: 12px; font-size: 12px; opacity: 0.55; }
+</style>
