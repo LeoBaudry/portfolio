@@ -1,7 +1,7 @@
 ---
 // The site's "classic" page transition (PageTransition.astro +
 // transitions/page-wipe.ts) rebuilt as is - same columns, timings, curves,
-// logo strokes, page name, orange pass, clear, page drift - with dither
+// logo strokes, orange pass, clear, page drift - with dither
 // added on top, each part tunable (2026-12-19). Preset "Actuel" = the
 // transition as it is on the site today. The columns are drawn on a canvas
 // here (so their edges can be dithered); the site's are DOM columns. The
@@ -63,7 +63,6 @@ const DIR = '/images/test-mockups';
             ))}
           </svg>
         </div>
-        <span class="pt-name"></span>
       </div>
     </div>
 
@@ -81,10 +80,22 @@ const DIR = '/images/test-mockups';
         <legend>Préréglages</legend>
         <div class="row presets">
           <button type="button" data-preset="actuel">Actuel</button>
+          <button type="button" data-preset="site">Site (tramé)</button>
           <button type="button" data-preset="bords">Bords tramés</button>
           <button type="button" data-preset="texture">+ texture</button>
           <button type="button" data-preset="tout">Tout</button>
         </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Décalage entre colonnes</legend>
+        <label>
+          <select id="shift">
+            <option value="cols">par colonne, marches nettes (site)</option>
+            <option value="smooth">continu, fondu d'une colonne à l'autre</option>
+            <option value="none">aucun, toutes ensemble</option>
+          </select>
+        </label>
       </fieldset>
 
       <fieldset>
@@ -276,18 +287,6 @@ const DIR = '/images/test-mockups';
     fill: currentColor;
   }
 
-  .pt-name {
-    position: absolute;
-    top: calc(100% + 1.2 * var(--menu-unit));
-    left: 50%;
-    transform: translateX(-50%);
-    display: block;
-    font-size: calc(2.2 * var(--menu-unit));
-    line-height: 1.1;
-    letter-spacing: -0.01em;
-    white-space: nowrap;
-  }
-
   @media (max-width: 900px) {
     .pt-gridline:nth-child(n + 4) {
       display: none;
@@ -403,36 +402,34 @@ const DIR = '/images/test-mockups';
 <script>
   import gsap from 'gsap';
   import { CustomEase } from 'gsap/CustomEase';
-  import { SplitText } from 'gsap/SplitText';
   import { GRID_COLS } from '../../utils/logo';
 
-  gsap.registerPlugin(CustomEase, SplitText);
+  gsap.registerPlugin(CustomEase);
 
   // --- page-wipe.ts's values, unchanged ---
   const WIPE_EASE = CustomEase.create('labWipe', '0.76, 0, 0.24, 1');
   const EXPO_OUT = CustomEase.create('labExpoOut', '0.16, 1, 0.3, 1');
   const EXPO_IN = CustomEase.create('labExpoIn', '0.7, 0, 0.84, 0');
+  // As on the site: a dithered edge eats WIPE_EASE's slow ends, so dithered
+  // moves use this gentler curve (same visible duration).
+  const DITHER_EASE = CustomEase.create('labDither', '0.28, 0, 0.72, 1');
+  const colEase = (band: number) => (band > 0 ? DITHER_EASE : WIPE_EASE);
   const COVER = 0.6;
   const COLUMN_STAGGER = 0.06;
   const GRID_IN = 0.8;
   const STROKE_IN = 0.7;
   const STROKE_STAGGER = 0.1;
-  const NAME_IN = 0.6;
-  const NAME_STAGGER = 0.035;
-  const NAME_HOLD = 0.25;
-  const NAME_OUT_STAGGER = 0.02;
-  const ORANGE = 0.5;
+  const ORANGE = 0.7; // site: 0.5 before the dither
   const ORANGE_STAGGER = 0.04;
   const LOGO_OUT_AT = 0.5;
   const STROKE_OUT = 0.55;
   const STROKE_OUT_STAGGER = 0.07;
-  const NAME_OUT = 0.4;
-  const CLEAR = 0.7;
+  const CLEAR = 0.9; // site: 0.7 before the dither
   const CLEAR_AT = 0.85;
   const CONTENT_IN = 1;
   const CONTENT_PARALLAX_VH = '10vh';
   // On the site, the new page loading under the covered screen (fetch,
-  // images decoding, page init - it varies; the name hides most of it).
+  // images decoding, page init - it varies; under the logo).
   const LOAD = 0.1;
 
   // --- settings ---
@@ -447,12 +444,15 @@ const DIR = '/images/test-mockups';
     tex: number;
     texColor: string;
     texKind: string;
+    shift: string;
   };
   const RANGES = ['cell', 'mix', 'scale', 'bRise', 'bOrange', 'bClear', 'oDensity', 'tex'] as const;
-  const SELECTS = ['texColor', 'texKind'] as const;
+  const SELECTS = ['texColor', 'texKind', 'shift'] as const;
   const PRESETS: Record<string, Partial<Settings>> = {
     // The site's transition: sharp edges, solid orange, plain columns.
-    actuel: { cell: 1, bRise: 0, bOrange: 0, bClear: 0, oDensity: 1, tex: 0 },
+    actuel: { cell: 1, bRise: 0, bOrange: 0, bClear: 0, oDensity: 1, tex: 0, shift: 'cols' },
+    // What's on the site now (transitions/wipe-dither.ts).
+    site: { cell: 2, mix: 0.35, scale: 50, bRise: 0.4, bOrange: 0.6, bClear: 0.32, oDensity: 1, tex: 0, shift: 'cols' },
     bords: { cell: 2, mix: 0.35, scale: 40, bRise: 0.24, bOrange: 0.3, bClear: 0.24, oDensity: 1, tex: 0 },
     texture: { cell: 2, mix: 0.35, scale: 40, bRise: 0.24, bOrange: 0.3, bClear: 0.24, oDensity: 1, tex: 0.12, texColor: '#2a2321', texKind: 'bayer' },
     tout: { cell: 3, mix: 0.35, scale: 40, bRise: 0.4, bOrange: 0.44, bClear: 0.36, oDensity: 0.85, tex: 0.16, texColor: '#3d1d17', texKind: 'noise' },
@@ -474,7 +474,6 @@ const DIR = '/images/test-mockups';
   const canvas = document.querySelector<HTMLCanvasElement>('.pt-canvas')!;
   const ctx = canvas.getContext('2d')!;
   const allGridlines = Array.from(document.querySelectorAll<HTMLElement>('.pt-gridline'));
-  const nameEl = document.querySelector<HTMLElement>('.pt-name')!;
   const strokes = Array.from(document.querySelectorAll<SVGGElement>('.pt-stroke'), (g) => {
     const [x, y] = (g.dataset.out ?? '0 0').split(' ').map(Number);
     return { g, x, y };
@@ -546,6 +545,9 @@ const DIR = '/images/test-mockups';
   let texGrain = new Float32Array(0);
   let colOf = new Uint8Array(0);
   let image: ImageData | null = null;
+  let xRise = new Float32Array(0);
+  let xFill = new Float32Array(0);
+  let xClear = new Float32Array(0);
   function buildCells(): void {
     const { cell, mix } = cfg;
     const scale = cfg.scale / cell;
@@ -569,6 +571,9 @@ const DIR = '/images/test-mockups';
         texGrain[i] = b * 0.5 + hash(x, y) * 0.5;
       }
     image = ctx.createImageData(W, H);
+    xRise = new Float32Array(W);
+    xFill = new Float32Array(W);
+    xClear = new Float32Array(W);
   }
 
   // An edge's coverage at a cell, 0-1: `from` is the cell's distance (share
@@ -587,20 +592,39 @@ const DIR = '/images/test-mockups';
     const { bRise, bOrange, bClear, oDensity, tex } = cfg;
     const texT = cfg.texKind === 'noise' ? texGrain : texBayer;
     const texWord = cfg.texColor === 'accent' ? ACCENT : colorWord(cfg.texColor);
+    // Each cell column's rise / fill / clear: its column's, or (continu)
+    // blended between the neighbouring columns' centres - no vertical cut.
+    const n = colCount();
+    for (let x = 0; x < W; x++) {
+      if (cfg.shift !== 'smooth') {
+        const c = cols[colOf[x]];
+        xRise[x] = c.rise;
+        xFill[x] = c.fill;
+        xClear[x] = c.clear;
+        continue;
+      }
+      const u = Math.min(n - 1, Math.max(0, ((x + 0.5) / W) * n - 0.5));
+      const i0 = Math.min(n - 2, Math.floor(u));
+      const k = u - i0;
+      const a = cols[i0];
+      const b = cols[i0 + 1];
+      xRise[x] = a.rise + (b.rise - a.rise) * k;
+      xFill[x] = a.fill + (b.fill - a.fill) * k;
+      xClear[x] = a.clear + (b.clear - a.clear) * k;
+    }
     for (let y = 0; y < H; y++) {
       const fromTop = (y + 0.5) / H;
       const fromBottom = 1 - fromTop;
       const row = y * W;
       for (let x = 0; x < W; x++) {
-        const c = cols[colOf[x]];
         const i = row + x;
         const t = thresholds[i];
-        const covered = Math.min(edge(c.rise, fromBottom, bRise), edge(1 - c.clear, fromTop, bClear));
+        const covered = Math.min(edge(xRise[x], fromBottom, bRise), edge(1 - xClear[x], fromTop, bClear));
         if (t >= covered) {
           px[i] = 0;
           continue;
         }
-        const orange = c.fill > 0 ? edge(c.fill, fromBottom, bOrange) * oDensity : 0;
+        const orange = xFill[x] > 0 ? edge(xFill[x], fromBottom, bOrange) * oDensity : 0;
         if (t < orange) px[i] = ACCENT;
         else px[i] = tex > 0 && texT[i] < tex ? texWord : CURTAIN;
       }
@@ -608,12 +632,11 @@ const DIR = '/images/test-mockups';
     ctx.putImageData(image, 0, 0);
   }
 
-  // --- the transition: page-wipe.ts's cover timeline, the swap, the name,
+  // --- the transition: page-wipe.ts's cover timeline, the swap,
   // then its reveal timeline, back to back in one timeline (so it can be
   // scrubbed) ---
   let current = 0;
   let run: gsap.core.Timeline | null = null;
-  let nameSplit: SplitText | null = null;
 
   function render(): void {
     draw();
@@ -635,18 +658,16 @@ const DIR = '/images/test-mockups';
     strokes.forEach(({ g, x, y }) => gsap.set(g, { x: -x, y: -y }));
     gsap.set(pages, { y: 0, visibility: 'hidden' });
     gsap.set(from, { visibility: 'visible' });
-    nameSplit?.revert();
-    nameEl.textContent = to.dataset.name ?? '';
-    nameSplit = SplitText.create(nameEl, { type: 'chars', mask: 'chars' });
-    const chars = nameSplit.chars as HTMLElement[];
-    gsap.set(chars, { yPercent: 100 });
 
-    const coverDuration = COVER + COLUMN_STAGGER * (n - 1);
+    // "aucun": the columns all together.
+    const together = cfg.shift === 'none';
+    const colStagger = together ? 0 : COLUMN_STAGGER;
+    const coverDuration = COVER + colStagger * (n - 1);
     const strokesIn = coverDuration - 0.1;
     // The swap: once covered and the logo's in (+ the load).
     const swapAt = strokesIn + STROKE_IN + STROKE_STAGGER * (strokes.length - 1) + LOAD;
-    // The reveal: once the name has risen and held.
-    const revealAt = swapAt + NAME_IN + NAME_STAGGER * (chars.length - 1) + NAME_HOLD;
+    // The reveal: right after (the site waits two frames).
+    const revealAt = swapAt + 0.04;
     const clearAt = revealAt + ORANGE * CLEAR_AT;
     const logoOutAt = revealAt + ORANGE * LOGO_OUT_AT;
 
@@ -659,16 +680,15 @@ const DIR = '/images/test-mockups';
       },
     });
     // Cover.
-    tl.to(active, { rise: 1, duration: COVER, ease: WIPE_EASE, stagger: COLUMN_STAGGER }, 0)
+    tl.to(active, { rise: 1, duration: COVER, ease: colEase(cfg.bRise), stagger: colStagger }, 0)
       .to(lines, { scaleY: 1, duration: GRID_IN, ease: WIPE_EASE, stagger: COLUMN_STAGGER }, 0.1)
       .to(strokes.map(({ g }) => g), { x: 0, y: 0, duration: STROKE_IN, ease: EXPO_OUT, stagger: STROKE_STAGGER }, strokesIn)
       .to(from, { y: `-${CONTENT_PARALLAX_VH}`, duration: coverDuration, ease: WIPE_EASE }, 0)
-      // The swap, the name.
+      // The swap.
       .set(from, { visibility: 'hidden' }, swapAt)
       .set(to, { visibility: 'visible', y: CONTENT_PARALLAX_VH }, swapAt)
-      .to(chars, { yPercent: 0, duration: NAME_IN, ease: EXPO_OUT, stagger: NAME_STAGGER }, swapAt)
       // Reveal.
-      .to(active, { fill: 1, duration: ORANGE, ease: WIPE_EASE, stagger: ORANGE_STAGGER }, revealAt)
+      .to(active, { fill: 1, duration: ORANGE, ease: colEase(cfg.bOrange), stagger: together ? 0 : ORANGE_STAGGER }, revealAt)
       .to(
         strokes.map(({ g }) => g),
         {
@@ -680,9 +700,8 @@ const DIR = '/images/test-mockups';
         },
         logoOutAt
       )
-      .to(chars, { yPercent: -100, duration: NAME_OUT, ease: EXPO_IN, stagger: NAME_OUT_STAGGER }, logoOutAt)
       .set(lines, { transformOrigin: '50% 0%' }, clearAt)
-      .to(active, { clear: 1, duration: CLEAR, ease: WIPE_EASE, stagger: COLUMN_STAGGER }, clearAt)
+      .to(active, { clear: 1, duration: CLEAR, ease: colEase(cfg.bClear), stagger: colStagger }, clearAt)
       .to(lines, { scaleY: 0, duration: CLEAR, ease: WIPE_EASE, stagger: COLUMN_STAGGER }, clearAt)
       .to(to, { y: '0vh', duration: CONTENT_IN, ease: WIPE_EASE }, clearAt);
     tl.timeScale(input('slow').checked ? 0.3 : 1);

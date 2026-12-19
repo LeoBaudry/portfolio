@@ -1,21 +1,29 @@
 import gsap from 'gsap';
 import { CustomEase } from 'gsap/CustomEase';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { SplitText } from 'gsap/SplitText';
 import { lenis, resetPageScroll } from '../scroll/smooth-scroll';
 import { whenVideoReady } from '../media/video';
 import { showMenuExtras } from '../menu/menu';
+import { createWipeCanvas } from './wipe-dither';
 
-gsap.registerPlugin(CustomEase, ScrollTrigger, SplitText);
+gsap.registerPlugin(CustomEase, ScrollTrigger);
 
 // The page transition (PageTransition.astro) - the site-entry loader in
 // miniature: ink columns rise (cover), the logo's strokes slide into their
-// masks, the new page's name rises under it, each column turns orange from
-// the bottom, the logo and name leave, the columns clear (reveal). Same
-// curves as the loader (loader/loader-inline.js).
+// masks, each column turns orange from the bottom, the logo leaves, the
+// columns clear (reveal). Same curves as the loader (loader/loader-inline.js).
+// The new page's name under the logo is gone (Leo, 2026-12-19: too long -
+// the logo, briefly, then it goes).
 const WIPE_EASE = CustomEase.create('wipe', '0.76, 0, 0.24, 1');
 const EXPO_OUT = CustomEase.create('ptExpoOut', '0.16, 1, 0.3, 1');
 const EXPO_IN = CustomEase.create('ptExpoIn', '0.7, 0, 0.84, 0');
+// The columns' own curve now that their edges are dithered
+// (wipe-dither.ts): WIPE_EASE's slow start and end fell inside the dithered
+// band (a few scattered dots), so only its fast middle showed - measured,
+// the ink rise went from 382ms to 212ms visible. This gentler curve gives
+// the dithered columns the same visible duration as WIPE_EASE gave the
+// straight ones (fitted per band: 0.29 / 0.26 / 0.30). Leo, 2026-12-19.
+const DITHER_EASE = CustomEase.create('ptDither', '0.28, 0, 0.72, 1');
 // Cover: each column, and the delay from one column to the next.
 const COVER = 0.6;
 const COLUMN_STAGGER = 0.06;
@@ -23,21 +31,18 @@ const GRID_IN = 0.8;
 // The logo's strokes sliding in, one after another.
 const STROKE_IN = 0.7;
 const STROKE_STAGGER = 0.1;
-// The new page's name, under the logo: letter by letter, each in its own
-// mask.
-const NAME_IN = 0.6;
-const NAME_STAGGER = 0.035;
-const NAME_HOLD = 0.25;
-const NAME_OUT_STAGGER = 0.02;
-// Reveal: orange rising in each column, the logo / name leaving, the
-// columns clearing.
-const ORANGE = 0.5;
+// Reveal: orange rising in each column, the logo leaving, the columns
+// clearing.
+// Longer since the edges are dithered (wipe-dither.ts): the orange's band
+// (0.6 of the screen) made it race - 0.7 = the ink rise's pace (1 + band
+// screens in COVER); the clear slowed to match by eye (Leo, 2026-12-19).
+// Were 0.5 / 0.7 with straight edges.
+const ORANGE = 0.7;
 const ORANGE_STAGGER = 0.04;
-const LOGO_OUT_AT = 0.5; // share of ORANGE after which the logo / name leave
+const LOGO_OUT_AT = 0.5; // share of ORANGE after which the logo leaves
 const STROKE_OUT = 0.55;
 const STROKE_OUT_STAGGER = 0.07;
-const NAME_OUT = 0.4;
-const CLEAR = 0.7;
+const CLEAR = 0.9;
 const CLEAR_AT = 0.85; // share of ORANGE after which the columns start clearing
 // The page drifting up as it's covered, and rising back into place over
 // the clear (the parallax the site has had from the start). The strip it
@@ -167,35 +172,30 @@ export function isWipeNavigation(): boolean {
 export function initPageTransitions(initPage: () => void): void {
   const overlay = document.getElementById('page-transition');
   if (!overlay || prefersReducedMotion()) return;
-  const name = overlay.querySelector<HTMLElement>('.pt-name')!;
   const strokes = Array.from(overlay.querySelectorAll<SVGGElement>('.pt-stroke'), (g) => {
     const [x, y] = (g.dataset.out ?? '0 0').split(' ').map(Number);
     return { g, x, y };
   });
-  // Only the columns / lines CSS shows at this width (5 / 3 / 2).
+  // Only the lines CSS shows at this width (5 / 3 / 2).
   const shown = (el: Element) => getComputedStyle(el).display !== 'none';
-  const columns = () => Array.from(overlay.querySelectorAll<HTMLElement>('.pt-col')).filter(shown);
   const gridlines = () => Array.from(overlay.querySelectorAll<HTMLElement>('.pt-gridline')).filter(shown);
-  const fills = () => columns().map((col) => col.firstElementChild as HTMLElement);
+  // The columns: drawn on a canvas with dithered edges (wipe-dither.ts) -
+  // as many as the grid lines shown, their rise / orange / clear tweened.
+  const wipe = createWipeCanvas(overlay.querySelector<HTMLCanvasElement>('.pt-canvas')!, () => gridlines().length);
+  const columns = () => wipe.active();
+  // Its cells made ahead, off the first navigation's frames.
+  (window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 200)))(() => wipe.build());
 
-  let nameSplit: SplitText | null = null;
-  const nameChars = () => (nameSplit?.chars ?? []) as HTMLElement[];
   let coverTl: gsap.core.Timeline | null = null;
   let revealTl: gsap.core.Timeline | null = null;
-  // The new page's name rising, started on the swap.
-  let nameShown: Promise<void> = Promise.resolve();
 
   // Everything back to "nothing shown": columns down, fills down, strokes
-  // out of their masks (at their entrance start), name under its mask.
+  // out of their masks (at their entrance start).
   function resetOverlay(): void {
     gsap.set(overlay, { visibility: 'hidden' });
-    gsap.set(overlay!.querySelectorAll('.pt-col'), { scaleY: 0, transformOrigin: '50% 100%' });
-    gsap.set(overlay!.querySelectorAll('.pt-col-fill'), { scaleY: 0, transformOrigin: '50% 100%' });
+    wipe.reset();
     gsap.set(overlay!.querySelectorAll('.pt-gridline'), { scaleY: 0, transformOrigin: '50% 100%' });
     strokes.forEach(({ g, x, y }) => gsap.set(g, { x: -x, y: -y }));
-    nameSplit?.revert();
-    nameSplit = null;
-    name.textContent = '';
   }
   resetOverlay();
 
@@ -226,17 +226,20 @@ export function initPageTransitions(initPage: () => void): void {
     revealTl?.kill();
     resetOverlay();
     gsap.set(overlay, { visibility: 'visible' });
-    if (midway) gsap.set(columns(), { scaleY: 1 });
+    if (midway) {
+      columns().forEach((c) => (c.rise = 1));
+      wipe.draw();
+    }
 
     const cols = columns();
     // Until the last column is up.
     const coverDuration = COVER + COLUMN_STAGGER * (cols.length - 1);
-    const tl = (coverTl = gsap.timeline());
+    const tl = (coverTl = gsap.timeline({ onUpdate: wipe.draw }));
     // Ink columns rise from the bottom, one after another left to right;
     // the faint grid draws up with them. From the bottom, because the page
     // drifts up meanwhile: the strip it opens at the bottom is covered as
     // it forms (a sideways sweep left it showing - Leo, 2026-09-27).
-    tl.to(cols, { scaleY: 1, duration: COVER, ease: WIPE_EASE, stagger: COLUMN_STAGGER }, 0)
+    tl.to(cols, { rise: 1, duration: COVER, ease: DITHER_EASE, stagger: COLUMN_STAGGER }, 0)
       .to(gridlines(), { scaleY: 1, duration: GRID_IN, ease: WIPE_EASE, stagger: COLUMN_STAGGER }, 0.1)
       // Covered: the logo's strokes slide into their masks one by one.
       .to(
@@ -271,18 +274,6 @@ export function initPageTransitions(initPage: () => void): void {
   document.addEventListener('astro:after-swap', () => {
     resetPageScroll();
     if (!transitionInFlight) return;
-    // Behind the columns now: the new page's name rises under the logo,
-    // letter by letter.
-    nameSplit?.revert();
-    name.textContent = document.getElementById('transition-root')?.dataset.pageName ?? '';
-    nameSplit = SplitText.create(name, { type: 'chars', mask: 'chars' });
-    gsap.set(nameChars(), { yPercent: 100 });
-    nameShown = playTimeline(
-      gsap
-        .timeline()
-        .to(nameChars(), { yPercent: 0, duration: NAME_IN, ease: EXPO_OUT, stagger: NAME_STAGGER })
-        .to({}, { duration: NAME_HOLD })
-    );
     // Capped: decode() can hang, and a lazy image that never starts loading
     // just rejects - either way the wipe doesn't wait long.
     imagesReady = capped(
@@ -309,8 +300,6 @@ export function initPageTransitions(initPage: () => void): void {
     if (id !== navigationId) return;
     initPage();
     await capped(Promise.all(visibleImages().map((img) => whenVideoReady(img))), VIDEOS_READY_CAP);
-    // The name has been read (it rose and held) before anything leaves.
-    await nameShown;
     await nextFrames();
     if (id !== navigationId) return;
 
@@ -321,7 +310,7 @@ export function initPageTransitions(initPage: () => void): void {
     const cols = columns();
     const clearAt = ORANGE * CLEAR_AT;
     const clearDuration = CLEAR + COLUMN_STAGGER * (cols.length - 1);
-    const tl = (revealTl = gsap.timeline());
+    const tl = (revealTl = gsap.timeline({ onUpdate: wipe.draw }));
 
     // 🔓 On déverrouille le scroll EXACTEMENT quand le rideau finit de s'effacer
     tl.eventCallback('onComplete', () => {
@@ -331,9 +320,8 @@ export function initPageTransitions(initPage: () => void): void {
     });
 
     // Each column turns orange from the bottom, behind the logo...
-    tl.to(fills(), { scaleY: 1, duration: ORANGE, ease: WIPE_EASE, stagger: ORANGE_STAGGER }, 0)
-      // ...the strokes carry on along their diagonal out of their masks,
-      // the name leaves upwards...
+    tl.to(cols, { fill: 1, duration: ORANGE, ease: DITHER_EASE, stagger: ORANGE_STAGGER }, 0)
+      // ...the strokes carry on along their diagonal out of their masks...
       .to(
         strokes.map(({ g }) => g),
         {
@@ -345,13 +333,12 @@ export function initPageTransitions(initPage: () => void): void {
         },
         ORANGE * LOGO_OUT_AT
       )
-      .to(nameChars(), { yPercent: -100, duration: NAME_OUT, ease: EXPO_IN, stagger: NAME_OUT_STAGGER }, ORANGE * LOGO_OUT_AT)
       // ...and the columns clear bottom to top, left to right (the loader's
       // exit), grid lines with them: the top of the screen stays covered
       // longest, hiding the strip the page leaves there as it rises back
       // into place (Leo, 2026-09-27 - clearing sideways showed it).
-      .set([...cols, ...gridlines()], { transformOrigin: '50% 0%' }, clearAt)
-      .to(cols, { scaleY: 0, duration: CLEAR, ease: WIPE_EASE, stagger: COLUMN_STAGGER }, clearAt)
+      .set(gridlines(), { transformOrigin: '50% 0%' }, clearAt)
+      .to(cols, { clear: 1, duration: CLEAR, ease: DITHER_EASE, stagger: COLUMN_STAGGER }, clearAt)
       .to(gridlines(), { scaleY: 0, duration: CLEAR, ease: WIPE_EASE, stagger: COLUMN_STAGGER }, clearAt);
     // The page's menu extras (menu/menu.ts) come out once most of the page
     // is uncovered.

@@ -3,24 +3,21 @@
 // morph has its own, transitions/morph.ts): the site-entry loader in
 // miniature, so every page change speaks the loader's language. Driven by
 // transitions/page-wipe.ts:
-//   cover   - the loader's ink columns rise from the bottom, one after
+//   cover   - the loader's ink columns (dithered edges) rise from the bottom, one after
 //             another left to right, the faint grid drawing up with them;
 //             the logo's strokes slide into their masks one by one;
-//   arrive  - the new page's name rises under the logo, letter by letter;
 //   reveal  - each column's orange fill rises behind the logo, the strokes
-//             and the name leave, and the columns clear bottom to top, left
-//             to right (the loader's exit).
+//             leave, and the columns clear bottom to top, left to right (the
+//             loader's exit).
+// (The new page's name under the logo was removed - Leo, 2026-12-19.)
 // Persisted; hidden between transitions. Under the menu bar (250), which
 // stays through every transition.
 import { GRID_COLS, logoStrokes, logoViewBox } from '../../utils/logo';
 ---
 
 <div id="page-transition" class="page-transition" aria-hidden="true" transition:persist transition:animate="none">
-  <div class="pt-cols">
-    {Array.from({ length: GRID_COLS }, () => (
-      <span class="pt-col"><span class="pt-col-fill" /></span>
-    ))}
-  </div>
+  <!-- The columns: drawn here, dithered edges (transitions/wipe-dither.ts). -->
+  <canvas class="pt-canvas"></canvas>
   <div class="pt-grid">
     {Array.from({ length: GRID_COLS }, () => <span class="pt-gridline" />)}
   </div>
@@ -41,7 +38,6 @@ import { GRID_COLS, logoStrokes, logoViewBox } from '../../utils/logo';
         ))}
       </svg>
     </div>
-    <span class="pt-name"></span>
   </div>
 </div>
 
@@ -61,36 +57,19 @@ import { GRID_COLS, logoStrokes, logoViewBox } from '../../utils/logo';
     visibility: hidden;
   }
 
-  .pt-cols,
+  /* One canvas cell = 2px, kept square and sharp. */
+  .pt-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+  }
+
   .pt-grid {
     position: absolute;
     inset: 0;
     display: flex;
-  }
-
-  /* The -1px overlap keeps sub-pixel seams between columns from showing
-     the page. */
-  /* Each column rises from the bottom (page-wipe.ts). */
-  .pt-col {
-    position: relative;
-    flex: 1;
-    margin-right: -1px;
-    background: var(--color-curtain);
-    overflow: hidden;
-    transform: scaleY(0);
-    transform-origin: bottom;
-  }
-
-  .pt-col:last-child {
-    margin-right: 0;
-  }
-
-  .pt-col-fill {
-    position: absolute;
-    inset: 0;
-    background: var(--color-accent);
-    transform: scaleY(0);
-    transform-origin: bottom;
   }
 
   .pt-grid {
@@ -108,9 +87,7 @@ import { GRID_COLS, logoStrokes, logoViewBox } from '../../utils/logo';
     border-right: none;
   }
 
-  /* Just the logo: the name hangs under it without taking room, so the
-     logo stays exactly centred, name or not - in the flow, the name
-     arriving after the swap pushed the logo up (Leo, 2026-09-27). */
+  /* Just the logo, centred. */
   .pt-centre {
     position: relative;
     z-index: 2;
@@ -132,31 +109,10 @@ import { GRID_COLS, logoStrokes, logoViewBox } from '../../utils/logo';
     fill: currentColor;
   }
 
-  /* The new page's name (Accueil, Projets, a project's) - the
-     transition's own signature (the loader has none): large, in the
-     site's sans like the menu panel's items, each letter rising into its
-     own mask (page-wipe.ts, SplitText). Empty between transitions. */
-  .pt-name {
-    position: absolute;
-    top: calc(100% + 1.2 * var(--menu-unit));
-    left: 50%;
-    transform: translateX(-50%);
-    display: block;
-    font-size: calc(2.2 * var(--menu-unit));
-    line-height: 1.1;
-    letter-spacing: -0.01em;
-    white-space: nowrap;
-  }
-
   /* The reel's columns: 5 / 3 / 2 (same breakpoints as the loader). */
   @media (max-width: 900px) {
-    .pt-col:nth-child(n + 4),
     .pt-gridline:nth-child(n + 4) {
       display: none;
-    }
-
-    .pt-col:nth-child(3) {
-      margin-right: 0;
     }
 
     .pt-gridline:nth-child(3) {
@@ -165,29 +121,12 @@ import { GRID_COLS, logoStrokes, logoViewBox } from '../../utils/logo';
   }
 
   @media (max-width: 600px) {
-    .pt-col:nth-child(n + 3),
     .pt-gridline:nth-child(n + 3) {
       display: none;
     }
 
-    .pt-col:nth-child(2) {
-      margin-right: 0;
-    }
-
     .pt-gridline:nth-child(2) {
       border-right: none;
-    }
-  }
-
-  @media (pointer: coarse) and (max-aspect-ratio: 1/1) {
-    .pt-name {
-      font-size: 4.6vw;
-    }
-  }
-
-  @media (pointer: coarse) and (max-aspect-ratio: 1/1) and (max-width: 599px) {
-    .pt-name {
-      font-size: calc(8 * var(--menu-unit));
     }
   }
 </style>
