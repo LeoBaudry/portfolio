@@ -307,8 +307,8 @@ const featured = projects.slice(0, 5);
      created later via document.createElement. */
   .reel-grid-lines :global(.reel-gridline) {
     flex: 1;
-    /* --grid-alpha: barely there (2%) while they grow with the intro text,
-       up to 25% by the time the curtain opens (projects-reel.ts). */
+    /* --grid-alpha: 25%; 2% on the faint copy that grows with the intro
+       text (.reel-grid-lines-faint, projects-reel.ts). */
     border-right: 1.5px solid color-mix(in srgb, var(--color-line) var(--grid-alpha, 25%), transparent);
     transform: scaleY(0);
     transform-origin: bottom;
@@ -519,11 +519,11 @@ const featured = projects.slice(0, 5);
     inset: 0;
     padding: inherit;
     /* Brand, not white: the white fill read flat (Leo, 2026-12-19). The
-       label stays white on it: dark, it broke up in the dither. */
+       label stays white on it. */
     background: var(--color-accent);
     color: var(--color-text);
-    /* Empty until projects-reel.ts gives it its dithered mask
-       (setCursorFill), which then shows the progress. */
+    /* Empty until projects-reel.ts gives it its mask (setCursorFill),
+       which then shows the progress. */
     mask-image: linear-gradient(transparent, transparent);
   }
 

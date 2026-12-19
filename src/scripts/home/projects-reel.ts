@@ -1,5 +1,4 @@
 import gsap from 'gsap';
-import { FILL_CELL, FILL_RAGGED, bayerThreshold, fillLit, raggedOffset } from './pill-dither';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
 import { CustomEase } from 'gsap/CustomEase';
@@ -40,7 +39,7 @@ const CURSOR_LAG = 0.15;
 // (Leo, 2026-12-19: the old 12% downward drift read as the image sinking,
 // not as parallax). The image is 130% tall: 11% keeps its edges covered.
 const PARALLAX_PERCENT = 11;
-const PARALLAX_ZOOM = 0.06;
+const PARALLAX_ZOOM = 0; // was 0.06 - too strong (Leo, 2026-12-19)
 
 /**
  * A/B comparison flag (content.md §5): how the hero recedes into
@@ -72,6 +71,11 @@ const HERO_DARKEN = 0.6; // extra brightness reduction on top of the fade, blur-
 // its own share of the pinned scroll distance, expressed in viewport-heights
 // alongside VH_PER_INTERVAL so both scale together at any viewport size.
 const INTRO_VH = 3;
+// Before all that: a stretch of scroll where the hero only drifts (its
+// parallax), the statement still in place - the dissolve doesn't start on
+// the very first scroll (Leo, 2026-12-19). Added to the intro's length, so
+// the phases after it keep their own.
+const HERO_LEAD_VH = 0.35;
 
 // Extra scroll distance held at the end, after the last project is fully
 // shown, before the section unpins and normal scroll resumes - otherwise
@@ -97,10 +101,10 @@ const INTRO_RISE_SHARE = 0.35;
 const CHAR_LIGHT_START = 0.2;
 const CHAR_LIGHT_FROM = 0.2;
 const CHAR_LIGHT_SOFT = 1;
-// Grid lines' strength (% of the line colour): while they grow with the
-// intro text, and once fully in (the CSS's 25%).
+// The faint grid lines that grow with the intro text (% of the line
+// colour) - their own set: the usual lines (the CSS's 25%) still rise over
+// the grid phase as before, over them (Leo, 2026-12-19).
 const GRID_ALPHA_TEXT = 2;
-const GRID_ALPHA = 25; // share of the text in/out phase spent staggering line starts
 
 // Same easing language as the rest of the site's mask reveals: power3.out
 // matches reveal-text.ts's EASE exactly (decelerate into place); power2.in
@@ -124,13 +128,6 @@ function localProgress(value: number, start: number, end: number): number {
   return clamp((value - start) / (end - start), 0, 1);
 }
 
-// How many distinct fill states the pill's dithered fill (setCursorFill,
-// pattern in pill-dither.ts) has - masks built lazily, then cached.
-const FILL_STEPS = 200;
-// The wipe between two projects' fills (setProgress): length, and its
-// dithered front's width (share of the pill).
-const WIPE_DURATION = 0.5;
-const WIPE_BAND = 0.3;
 
 export function initProjectsReel(root: ParentNode = document): { destroy: () => void } | undefined {
   const section = root.querySelector<HTMLElement>('.projects-reel');
@@ -213,7 +210,19 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
   // the scrubbed bars are separate elements).
   const videoVisibilityWatch = new MutationObserver(() => refreshMainVideos());
   projectEls.forEach((el) => videoVisibilityWatch.observe(el, { attributes: true, attributeFilter: ['style'] }));
-  const gridLinesContainer = section.querySelector<HTMLElement>('.reel-grid-lines');
+  const gridLinesContainer = section.querySelector<HTMLElement>('.reel-grid-lines:not(.reel-grid-lines-faint)');
+  // The faint set: a copy of the container (its scoped-CSS attribute
+  // included), just under it.
+  const faintLinesContainer = (() => {
+    if (!gridLinesContainer) return null;
+    const existing = section.querySelector<HTMLElement>('.reel-grid-lines-faint');
+    if (existing) return existing;
+    const el = gridLinesContainer.cloneNode(false) as HTMLElement;
+    el.classList.add('reel-grid-lines-faint');
+    el.style.setProperty('--grid-alpha', `${GRID_ALPHA_TEXT}%`);
+    gridLinesContainer.before(el);
+    return el;
+  })();
   const counterCurrent = section.querySelector<HTMLElement>('.reel-counter-current');
   const cursor = section.querySelector<HTMLElement>('.reel-cursor');
   const cursorPill = cursor?.querySelector<HTMLElement>('.reel-cursor-pill') ?? null;
@@ -243,21 +252,22 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
 
   let barsByProject = projectEls.map(buildBars);
 
-  function buildGridlines(): HTMLElement[] {
-    if (!gridLinesContainer) return [];
-    gridLinesContainer.innerHTML = '';
+  function buildGridlines(container = gridLinesContainer): HTMLElement[] {
+    if (!container) return [];
+    container.innerHTML = '';
     const cols = parseInt(getComputedStyle(sticky!).getPropertyValue('--cols'), 10) || 5;
     const lines: HTMLElement[] = [];
     for (let i = 0; i < cols; i++) {
       const line = document.createElement('span');
       line.className = 'reel-gridline';
-      gridLinesContainer.appendChild(line);
+      container.appendChild(line);
       lines.push(line);
     }
     return lines;
   }
 
   let gridlines = buildGridlines();
+  let faintLines = buildGridlines(faintLinesContainer);
 
   function showProject(index: number): void {
     projectEls.forEach((el, i) => {
@@ -292,7 +302,7 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
   // dropped and rose again when the reveal started.
   gsap.set(section.querySelectorAll('.reel-line'), { yPercent: INFO_LINE_HIDDEN });
   gsap.set(barsByProject[0], { scaleX: 1 });
-  gsap.set(gridlines, { scaleY: 0 });
+  gsap.set([...gridlines, ...faintLines], { scaleY: 0 });
   // Same hidden states the CSS starts them in, now owned by GSAP (y: 0 -
   // otherwise the CSS translateY(110%) is read in as px and stays on top).
   gsap.set(cursorTexts, { y: 0, yPercent: INFO_LINE_HIDDEN });
@@ -348,9 +358,10 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
       // (they finish exactly as the intro ends); during the intro they
       // follow the scroll, so re-apply it.
       gridlines = buildGridlines();
-      if (curtainTarget === 'open') gsap.set(gridlines, { scaleY: 1 });
+      faintLines = buildGridlines(faintLinesContainer);
+      if (curtainTarget === 'open') gsap.set([...gridlines, ...faintLines], { scaleY: 1 });
       else if (pinTrigger && pinTrigger.progress < introFraction) updateIntro(pinTrigger.progress / introFraction);
-      else gsap.set(gridlines, { scaleY: 0 });
+      else gsap.set([...gridlines, ...faintLines], { scaleY: 0 });
     }, 200);
   };
   window.addEventListener('resize', handleResize);
@@ -370,132 +381,22 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
   // their hands off it.
   let leaving = false;
 
-  // Progress to the next project, shown as the pill's fill: a dithered
-  // fill that grows with the scroll (Leo, 2026-12-19). The fill layer
-  // (orange + its dark copy of the label) is masked cell by cell; each
-  // state's mask is drawn once and cached, per pill size.
+  // Progress to the next project, shown as the pill's fill: a plain orange
+  // fill growing from the left with the scroll (it was dithered - Leo,
+  // 2026-12-19: too much). The fill layer (orange + its copy of the label)
+  // is masked by a hard-edged gradient. A new project: it just starts over.
   let fillP = 0;
-  let fillSize = '';
-  let fillCache = new Map<number, string>();
-  let fillStep = -1;
-  // A new project (the progress jumped 1 -> 0 going forward, 0 -> 1 going
-  // back): a dithered wipe from the old fill to the new one, left to right
-  // for the next project, right to left for the previous (Leo, 2026-12-19).
-  let wipe: { from: number; dir: 1 | -1; t: number; tween: gsap.core.Tween } | null = null;
-
-  // A mask of the pill's size, cell by cell (`lit` in device-px cells).
-  function drawFillMask(w: number, h: number, lit: (cx: number, cy: number, cols: number, rowScale: number) => boolean): string {
-    const dpr = window.devicePixelRatio || 1;
-    const cell = Math.max(1, Math.round(FILL_CELL * dpr));
-    const W = Math.ceil(w * dpr);
-    const H = Math.ceil(h * dpr);
-    const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#000';
-    const cols = Math.ceil(W / cell);
-    const rows = Math.ceil(H / cell);
-    const rowScale = dpr / cell;
-    for (let cy = 0; cy < rows; cy++) {
-      for (let cx = 0; cx < cols; cx++) {
-        if (lit(cx, cy, cols, rowScale)) ctx.fillRect(cx * cell, cy * cell, cell, cell);
-      }
-    }
-    return `url(${canvas.toDataURL()})`;
-  }
-
-  function fillMaskUrl(step: number, w: number, h: number): string {
-    const cached = fillCache.get(step);
-    if (cached) return cached;
-    const p = step / FILL_STEPS;
-    const url = drawFillMask(w, h, (cx, cy, cols, rowScale) => fillLit(cx, cy, cols, p, rowScale));
-    fillCache.set(step, url);
-    return url;
-  }
-
-  // Mid-wipe: ahead of the wipe's dithered front the old fill, behind it
-  // the new one. Drawn every frame while it runs (no cache: ~0.5s).
-  function wipeMaskUrl(w: number, h: number): string {
-    const { from, dir, t } = wipe!;
-    const to = fillP;
-    // Wide enough that the ragged rows are all old at 0 and all new at 1.
-    const front = t * (1 + WIPE_BAND + 2 * FILL_RAGGED) - WIPE_BAND - FILL_RAGGED;
-    return drawFillMask(w, h, (cx, cy, cols, rowScale) => {
-      let x = (cx + 0.5) / cols;
-      if (dir === -1) x = 1 - x;
-      x += raggedOffset(cy, t, rowScale) * FILL_RAGGED;
-      // 1 = still the old fill, 0 = already the new one.
-      const old = clamp((x - front) / WIPE_BAND, 0, 1);
-      const showOld = old >= 1 || (old > 0 && bayerThreshold(cx, cy) < old);
-      return fillLit(cx, cy, cols, showOld ? from : to, rowScale);
-    });
-  }
-
-  function renderFill(): void {
-    if (!cursorFill) return;
-    const w = cursorFill.offsetWidth;
-    const h = cursorFill.offsetHeight;
-    if (!w || !h) return;
-    const size = `${w}x${h}@${window.devicePixelRatio || 1}`;
-    if (size !== fillSize) {
-      fillSize = size;
-      fillCache = new Map();
-      fillStep = -1;
-      cursorFill.style.maskRepeat = 'no-repeat';
-      cursorFill.style.maskSize = '100% 100%';
-    }
-    if (wipe) {
-      fillStep = -1;
-      cursorFill.style.maskImage = wipeMaskUrl(w, h);
-      return;
-    }
-    const step = Math.round(fillP * FILL_STEPS);
-    if (step === fillStep) return;
-    fillStep = step;
-    cursorFill.style.maskImage = fillMaskUrl(step, w, h);
-  }
 
   function setCursorFill(p: number): void {
     fillP = clamp(p, 0, 1);
-    renderFill();
-  }
-
-  function stopWipe(): void {
-    wipe?.tween.kill();
-    wipe = null;
-  }
-
-  function startWipe(from: number, dir: 1 | -1): void {
-    stopWipe();
-    const state = { t: 0 };
-    const tween = gsap.to(state, {
-      t: 1,
-      duration: WIPE_DURATION,
-      ease: 'power2.inOut',
-      onUpdate: () => {
-        if (!wipe) return;
-        wipe.t = state.t;
-        renderFill();
-      },
-      onComplete: () => {
-        wipe = null;
-        renderFill();
-      },
-    });
-    wipe = { from, dir, t: 0, tween };
+    if (!cursorFill) return;
+    const edge = `${fillP * 100}%`;
+    cursorFill.style.maskImage = `linear-gradient(to right, #000 ${edge}, transparent ${edge})`;
   }
 
   function setProgress(p: number): void {
     if (leaving) return;
-    const next = clamp(p, 0, 1);
-    // The progress wrapped: a new project. Only with the pill on screen.
-    if (indicatorShown && Math.abs(next - fillP) > 0.5) {
-      // A wipe still running starts over from what it was showing.
-      const from = wipe ? (wipe.t < 0.5 ? wipe.from : fillP) : fillP;
-      startWipe(from, next < fillP ? 1 : -1);
-    }
-    setCursorFill(next);
+    setCursorFill(p);
   }
 
 
@@ -522,7 +423,6 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
   // Clicking a project: the fill unwinds back to empty, then the pill goes.
   function unwindIndicator(): Promise<void> {
     leaving = true;
-    stopWipe();
     const fill = { p: fillP };
     const unwind = new Promise<void>((resolve) => {
       gsap.to(fill, {
@@ -599,11 +499,12 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
     const index = projectEls.indexOf(clickedItem);
     if (index < 0) return;
     saveProjetsState('carousel', index);
-    gsap.set(gridlines, { transformOrigin: 'bottom' });
+    gsap.set([...gridlines, ...faintLines], { transformOrigin: 'bottom' });
     await Promise.all([
       unwindIndicator(),
       maskOut([...infoLines(index), ...(counterLine ? [counterLine] : [])]),
       new Promise<void>((resolve) => {
+        gsap.to(faintLines, { scaleY: 0, duration: 0.5, stagger: 0.02, ease: 'power3.inOut' });
         gsap.to(gridlines, { scaleY: 0, duration: 0.5, stagger: 0.02, ease: 'power3.inOut', onComplete: resolve });
       }),
     ]);
@@ -618,6 +519,11 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
   // that open animation's own completion once the desired state had already
   // moved on, leaving the curtain stuck "open" (and the hero gone for good)
   // after a quick down-then-up scroll.
+  // The curtain fully open: project 0 and its text are in.
+  function curtainOpened(): boolean {
+    return curtainTarget === 'open' && curtainOpenTl.progress() >= 1;
+  }
+
   function settleCurtain(introComplete: boolean): void {
     const desired: 'open' | 'closed' = introComplete ? 'open' : 'closed';
     if (desired === curtainTarget) return;
@@ -628,6 +534,8 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
       curtainOpenTl
         .eventCallback('onComplete', () => {
           setChromeVisible(true);
+          // The pill comes with the project's text, not before it.
+          if (!leaving && pinTrigger?.isActive && pinTrigger.progress >= introFraction) void setIndicatorShown(true);
           // A big instant jump (rather than a gradual scroll) can land past
           // introFraction on the very first update, before this animation
           // has had a chance to play - catch up to wherever the scroll
@@ -704,9 +612,12 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
     return { floatIndex, targetIndex, intervalProgress };
   }
 
-  const contentVH = INTRO_VH + (n - 1) * VH_PER_INTERVAL;
+  const introVH = INTRO_VH + HERO_LEAD_VH;
+  const contentVH = introVH + (n - 1) * VH_PER_INTERVAL;
   const totalVH = contentVH + HOLD_VH;
-  const introFraction = INTRO_VH / totalVH;
+  const introFraction = introVH / totalVH;
+  // The lead's share of the intro; the phases (PHASE_*) run after it.
+  const leadShare = HERO_LEAD_VH / introVH;
   const contentFraction = contentVH / totalVH;
 
   // Progress across the (n-1) project-to-project intervals, 0 at "project 0
@@ -717,11 +628,15 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
     return clamp((rawProgress - introFraction) / (contentFraction - introFraction), 0, 1);
   }
 
-  function updateIntro(introProgress: number): void {
+  // `rawProgress`: across the whole intro, the lead included.
+  function updateIntro(rawProgress: number): void {
+    const introProgress = localProgress(rawProgress, leadShare, 1);
     const heroP = localProgress(introProgress, 0, PHASE_HERO_END);
     if (heroImage) {
-      const yPercent = -PARALLAX_PERCENT * heroP;
-      const scale = 1 + PARALLAX_ZOOM * heroP;
+      // The parallax runs through the lead and the dissolve, unbroken.
+      const parallaxP = localProgress(rawProgress, 0, leadShare + PHASE_HERO_END * (1 - leadShare));
+      const yPercent = -PARALLAX_PERCENT * parallaxP;
+      const scale = 1 + PARALLAX_ZOOM * parallaxP;
       if (HERO_TRANSITION === 'blur-dark') {
         gsap.set(heroImage, {
           yPercent,
@@ -742,22 +657,20 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
     placeIntroLines(introProgress);
     placeHeroLines(introProgress);
 
-    // The grid lines grow with the intro text, barely visible (the text
-    // sits on their columns), then strengthen to their usual look over the
-    // grid phase, before the curtain.
+    // Faint grid lines grow with the intro text (the text sits on their
+    // columns); the usual lines rise over them in the grid phase, before
+    // the curtain.
     const gridP = localProgress(introProgress, PHASE_GRID_START, 1);
     const textRiseP = localProgress(introProgress, PHASE_TEXT_START, introTextRiseEnd());
-    if (gridLinesContainer) {
-      gridLinesContainer.style.setProperty('--grid-alpha', `${GRID_ALPHA_TEXT + (GRID_ALPHA - GRID_ALPHA_TEXT) * gridP}%`);
-    }
     const lineWindow = 1 - GRID_STAGGER_FRACTION;
+    const lineStart = (i: number, count: number) => (count > 1 ? (i / (count - 1)) * GRID_STAGGER_FRACTION : 0);
     gridlines.forEach((line, i) => {
-      const lineStart = gridlines.length > 1 ? (i / (gridlines.length - 1)) * GRID_STAGGER_FRACTION : 0;
-      const lineProgress = Math.max(
-        localProgress(gridP, lineStart, lineStart + lineWindow),
-        TEXT_REVEAL_EASE(localProgress(textRiseP, lineStart, lineStart + lineWindow))
-      );
-      gsap.set(line, { scaleY: lineProgress });
+      const start = lineStart(i, gridlines.length);
+      gsap.set(line, { scaleY: localProgress(gridP, start, start + lineWindow) });
+    });
+    faintLines.forEach((line, i) => {
+      const start = lineStart(i, faintLines.length);
+      gsap.set(line, { scaleY: TEXT_REVEAL_EASE(localProgress(textRiseP, start, start + lineWindow)) });
     });
   }
 
@@ -834,7 +747,7 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
     pin: sticky,
     pinSpacing: true,
     onUpdate(self) {
-      if (!leaving) void setIndicatorShown(self.isActive && self.progress >= introFraction);
+      if (!leaving) void setIndicatorShown(self.isActive && self.progress >= introFraction && curtainOpened());
 
       if (self.progress < introFraction) {
         updateIntro(self.progress / introFraction);

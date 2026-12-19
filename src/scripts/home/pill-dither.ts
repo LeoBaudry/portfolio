@@ -4,7 +4,7 @@
 // always had the same offsets), 1px cells, a band of 45% of the width.
 
 export const FILL_CELL = 1;
-export const FILL_BAND = 0.45;
+export const FILL_BAND = 0.25; // was 0.45 - narrowed (Leo, 2026-12-19)
 // How far a row's front can run ahead / lag behind, as a share of the width.
 export const FILL_RAGGED = 0.07;
 
