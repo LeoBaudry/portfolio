@@ -1,0 +1,208 @@
+---
+// Lab for the homepage reel's "Voir le projet" pill (projects-reel.ts),
+// 2026-12-19. Fill: pill-dither.ts. Transition between projects: a
+// dithered wipe, left to right for the next project, right to left for the
+// previous (same as projects-reel.ts startWipe - keep both in step). Dev-only.
+import '../../styles/global.css';
+
+if (import.meta.env.PROD) return Astro.redirect('/');
+
+const variants = [
+  { id: 'none', name: 'Sans transition', note: 'la progression saute (référence)' },
+  { id: 'wipe', name: 'Wipe tramé', note: 'gauche → droite au projet suivant, droite → gauche au précédent' },
+];
+---
+
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dither lab</title>
+  </head>
+  <body>
+    <video class="backdrop" src="/placeholder-video-1.mp4" autoplay muted loop playsinline></video>
+
+    <div class="controls">
+      <label>Progression <input id="progress" type="range" min="0" max="1" step="0.001" value="0.5" /> <output id="progress-out">50 %</output></label>
+      <label>Auto
+        <select id="auto">
+          <option value="forward" selected>scroll vers le bas</option>
+          <option value="backward">scroll vers le haut</option>
+          <option value="off">non</option>
+        </select>
+      </label>
+      <button id="next" type="button">Projet suivant</button>
+      <button id="prev" type="button">Projet précédent</button>
+      <label>Durée <input id="duration" type="range" min="0.3" max="1.2" step="0.05" value="0.5" /> <output id="duration-out">0.5 s</output></label>
+      <label>Taille
+        <select id="scale">
+          <option value="1" selected>réelle</option>
+          <option value="2">×2</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="grid">
+      {variants.map((v) => (
+        <section>
+          <div class="pill font-mono" data-variant={v.id}>
+            <canvas class="fill"></canvas>
+                        <span class="label">Voir le projet</span>
+          </div>
+          <strong>{v.name}</strong>
+          <small>{v.note}</small>
+        </section>
+      ))}
+    </div>
+  </body>
+</html>
+
+<style is:global>
+  html { background: #111214; }
+  /* Transparent body: the video (z-index -1) shows behind the whole page. */
+  body { margin: 0; min-height: 100%; color: #f5f4f1; font: 13px/1.4 system-ui, sans-serif; }
+  .backdrop { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; filter: brightness(0.75); }
+  .controls { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 20px; align-items: center; padding: 14px 24px; background: rgba(17, 18, 20, 0.85); }
+  .controls label { display: flex; gap: 8px; align-items: center; }
+  .controls output { min-width: 4ch; font-variant-numeric: tabular-nums; opacity: 0.7; }
+  .controls select, .controls button { background: #1a1a1b; color: inherit; border: 1px solid #444; border-radius: 4px; padding: 3px 8px; font: inherit; cursor: pointer; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 72px 40px; padding: 72px 56px; }
+  section { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  section strong { margin-top: 18px; }
+  section small { opacity: 0.6; max-width: 30ch; }
+
+  /* The site's pill (ProjectsReel.astro .reel-cursor-pill), at rest. */
+  .pill {
+    position: relative;
+    overflow: hidden;
+    display: block;
+    padding: 0.95em 1.6em;
+    border-radius: 5px;
+    background: color-mix(in srgb, #111214 45%, transparent);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    color: #f5f4f1;
+    font-size: 0.7rem;
+    line-height: 1;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  body.is-x2 .pill { zoom: 2; }
+  .pill canvas { position: absolute; image-rendering: pixelated; pointer-events: none; }
+  .pill .fill { inset: 0; width: 100%; height: 100%; border-radius: inherit; }
+  .pill .label { position: relative; }
+</style>
+
+<script>
+  import { fillLit, bayerThreshold, raggedOffset, FILL_CELL, FILL_RAGGED } from '../../scripts/home/pill-dither';
+
+  const BRAND = '#fd6649';
+  const WIPE_BAND = 0.3;
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  // GSAP's power2.inOut.
+  const ease = (x: number) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
+
+  const pills = Array.from(document.querySelectorAll<HTMLElement>('.pill')).map((el) => ({
+    el,
+    canvas: el.querySelector<HTMLCanvasElement>('.fill')!,
+    variant: el.dataset.variant!,
+  }));
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const progressInput = $<HTMLInputElement>('progress');
+  const progressOut = $('progress-out');
+  const autoSelect = $<HTMLSelectElement>('auto');
+  const durationInput = $<HTMLInputElement>('duration');
+  const durationOut = $('duration-out');
+  const scaleSelect = $<HTMLSelectElement>('scale');
+  scaleSelect.addEventListener('change', () => document.body.classList.toggle('is-x2', scaleSelect.value === '2'));
+
+  // ?p=0.05&wipe=0.4 freezes a forward wipe at that point (screenshots).
+  const params = new URLSearchParams(location.search);
+  if (params.get('p') !== null) {
+    autoSelect.value = 'off';
+    progressInput.value = params.get('p')!;
+  }
+  const frozenWipe = params.get('wipe') !== null ? Number(params.get('wipe')) : null;
+
+  const AUTO_PERIOD = 3;
+  let autoStart = performance.now();
+  let lastP = Number(progressInput.value);
+  let wipe: { start: number; dir: 1 | -1; from: number } | null = frozenWipe !== null ? { start: 0, dir: 1, from: 1 } : null;
+
+  $('next').addEventListener('click', () => {
+    autoSelect.value = 'off';
+    wipe = { start: performance.now(), dir: 1, from: Number(progressInput.value) };
+    progressInput.value = '0.05';
+    lastP = 0.05;
+  });
+  $('prev').addEventListener('click', () => {
+    autoSelect.value = 'off';
+    wipe = { start: performance.now(), dir: -1, from: Number(progressInput.value) };
+    progressInput.value = '0.95';
+    lastP = 0.95;
+  });
+  autoSelect.addEventListener('change', () => void (autoStart = performance.now()));
+
+  function frame(now: number): void {
+    if (autoSelect.value !== 'off') {
+      const phase = (((now - autoStart) / 1000) % AUTO_PERIOD) / AUTO_PERIOD;
+      progressInput.value = String(autoSelect.value === 'forward' ? phase : 1 - phase);
+    }
+    const p = Number(progressInput.value);
+    if (Math.abs(p - lastP) > 0.5) wipe = { start: now, dir: p < lastP ? 1 : -1, from: lastP };
+    lastP = p;
+
+    const duration = Number(durationInput.value);
+    progressOut.textContent = `${Math.round(p * 100)} %`;
+    durationOut.textContent = `${duration} s`;
+
+    let t: number | null = frozenWipe;
+    if (t === null && wipe) {
+      t = (now - wipe.start) / 1000 / duration;
+      if (t >= 1) {
+        wipe = null;
+        t = null;
+      }
+    }
+
+    const dpr = window.devicePixelRatio || 1;
+    const zoom = document.body.classList.contains('is-x2') ? 2 : 1;
+    const cell = Math.max(1, Math.round(FILL_CELL * dpr * zoom));
+    const rowScale = (dpr * zoom) / cell;
+
+    for (const pill of pills) {
+      const rect = pill.el.getBoundingClientRect();
+      const W = Math.ceil(rect.width * dpr);
+      const H = Math.ceil(rect.height * dpr);
+      if (pill.canvas.width !== W || pill.canvas.height !== H) {
+        pill.canvas.width = W;
+        pill.canvas.height = H;
+      }
+      const ctx = pill.canvas.getContext('2d')!;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = BRAND;
+      const cols = Math.ceil(W / cell);
+      const rows = Math.ceil(H / cell);
+      const wiping = pill.variant === 'wipe' && t !== null && wipe !== null;
+      const et = wiping ? ease(t!) : 0;
+      const front = et * (1 + WIPE_BAND + 2 * FILL_RAGGED) - WIPE_BAND - FILL_RAGGED;
+      for (let cy = 0; cy < rows; cy++) {
+        for (let cx = 0; cx < cols; cx++) {
+          let shown = p;
+          if (wiping) {
+            let x = (cx + 0.5) / cols;
+            if (wipe!.dir === -1) x = 1 - x;
+            x += raggedOffset(cy, et, rowScale) * FILL_RAGGED;
+            const old = clamp((x - front) / WIPE_BAND, 0, 1);
+            if (old >= 1 || (old > 0 && bayerThreshold(cx, cy) < old)) shown = wipe!.from;
+          }
+          if (fillLit(cx, cy, cols, shown, rowScale)) ctx.fillRect(cx * cell, cy * cell, cell, cell);
+        }
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+</script>

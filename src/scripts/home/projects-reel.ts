@@ -1,4 +1,5 @@
 import gsap from 'gsap';
+import { FILL_CELL, FILL_RAGGED, bayerThreshold, fillLit, raggedOffset } from './pill-dither';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
 import { CustomEase } from 'gsap/CustomEase';
@@ -86,6 +87,14 @@ function clamp(value: number, min: number, max: number): number {
 function localProgress(value: number, start: number, end: number): number {
   return clamp((value - start) / (end - start), 0, 1);
 }
+
+// How many distinct fill states the pill's dithered fill (setCursorFill,
+// pattern in pill-dither.ts) has - masks built lazily, then cached.
+const FILL_STEPS = 200;
+// The wipe between two projects' fills (setProgress): length, and its
+// dithered front's width (share of the pill).
+const WIPE_DURATION = 0.5;
+const WIPE_BAND = 0.3;
 
 export function initProjectsReel(root: ParentNode = document): { destroy: () => void } | undefined {
   const section = root.querySelector<HTMLElement>('.projects-reel');
@@ -284,16 +293,134 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
   // their hands off it.
   let leaving = false;
 
-  // Progress to the next project, shown as the pill's fill.
+  // Progress to the next project, shown as the pill's fill: a dithered
+  // fill that grows with the scroll (Leo, 2026-12-19). The fill layer
+  // (orange + its dark copy of the label) is masked cell by cell; each
+  // state's mask is drawn once and cached, per pill size.
   let fillP = 0;
+  let fillSize = '';
+  let fillCache = new Map<number, string>();
+  let fillStep = -1;
+  // A new project (the progress jumped 1 -> 0 going forward, 0 -> 1 going
+  // back): a dithered wipe from the old fill to the new one, left to right
+  // for the next project, right to left for the previous (Leo, 2026-12-19).
+  let wipe: { from: number; dir: 1 | -1; t: number; tween: gsap.core.Tween } | null = null;
+
+  // A mask of the pill's size, cell by cell (`lit` in device-px cells).
+  function drawFillMask(w: number, h: number, lit: (cx: number, cy: number, cols: number, rowScale: number) => boolean): string {
+    const dpr = window.devicePixelRatio || 1;
+    const cell = Math.max(1, Math.round(FILL_CELL * dpr));
+    const W = Math.ceil(w * dpr);
+    const H = Math.ceil(h * dpr);
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#000';
+    const cols = Math.ceil(W / cell);
+    const rows = Math.ceil(H / cell);
+    const rowScale = dpr / cell;
+    for (let cy = 0; cy < rows; cy++) {
+      for (let cx = 0; cx < cols; cx++) {
+        if (lit(cx, cy, cols, rowScale)) ctx.fillRect(cx * cell, cy * cell, cell, cell);
+      }
+    }
+    return `url(${canvas.toDataURL()})`;
+  }
+
+  function fillMaskUrl(step: number, w: number, h: number): string {
+    const cached = fillCache.get(step);
+    if (cached) return cached;
+    const p = step / FILL_STEPS;
+    const url = drawFillMask(w, h, (cx, cy, cols, rowScale) => fillLit(cx, cy, cols, p, rowScale));
+    fillCache.set(step, url);
+    return url;
+  }
+
+  // Mid-wipe: ahead of the wipe's dithered front the old fill, behind it
+  // the new one. Drawn every frame while it runs (no cache: ~0.5s).
+  function wipeMaskUrl(w: number, h: number): string {
+    const { from, dir, t } = wipe!;
+    const to = fillP;
+    // Wide enough that the ragged rows are all old at 0 and all new at 1.
+    const front = t * (1 + WIPE_BAND + 2 * FILL_RAGGED) - WIPE_BAND - FILL_RAGGED;
+    return drawFillMask(w, h, (cx, cy, cols, rowScale) => {
+      let x = (cx + 0.5) / cols;
+      if (dir === -1) x = 1 - x;
+      x += raggedOffset(cy, t, rowScale) * FILL_RAGGED;
+      // 1 = still the old fill, 0 = already the new one.
+      const old = clamp((x - front) / WIPE_BAND, 0, 1);
+      const showOld = old >= 1 || (old > 0 && bayerThreshold(cx, cy) < old);
+      return fillLit(cx, cy, cols, showOld ? from : to, rowScale);
+    });
+  }
+
+  function renderFill(): void {
+    if (!cursorFill) return;
+    const w = cursorFill.offsetWidth;
+    const h = cursorFill.offsetHeight;
+    if (!w || !h) return;
+    const size = `${w}x${h}@${window.devicePixelRatio || 1}`;
+    if (size !== fillSize) {
+      fillSize = size;
+      fillCache = new Map();
+      fillStep = -1;
+      cursorFill.style.maskRepeat = 'no-repeat';
+      cursorFill.style.maskSize = '100% 100%';
+    }
+    if (wipe) {
+      fillStep = -1;
+      cursorFill.style.maskImage = wipeMaskUrl(w, h);
+      return;
+    }
+    const step = Math.round(fillP * FILL_STEPS);
+    if (step === fillStep) return;
+    fillStep = step;
+    cursorFill.style.maskImage = fillMaskUrl(step, w, h);
+  }
+
   function setCursorFill(p: number): void {
     fillP = clamp(p, 0, 1);
-    if (cursorFill) cursorFill.style.clipPath = `inset(0 ${(1 - fillP) * 100}% 0 0)`;
+    renderFill();
+  }
+
+  function stopWipe(): void {
+    wipe?.tween.kill();
+    wipe = null;
+  }
+
+  function startWipe(from: number, dir: 1 | -1): void {
+    stopWipe();
+    const state = { t: 0 };
+    const tween = gsap.to(state, {
+      t: 1,
+      duration: WIPE_DURATION,
+      ease: 'power2.inOut',
+      onUpdate: () => {
+        if (!wipe) return;
+        wipe.t = state.t;
+        renderFill();
+      },
+      onComplete: () => {
+        wipe = null;
+        renderFill();
+      },
+    });
+    wipe = { from, dir, t: 0, tween };
   }
 
   function setProgress(p: number): void {
-    if (!leaving) setCursorFill(p);
+    if (leaving) return;
+    const next = clamp(p, 0, 1);
+    // The progress wrapped: a new project. Only with the pill on screen.
+    if (indicatorShown && Math.abs(next - fillP) > 0.5) {
+      // A wipe still running starts over from what it was showing.
+      const from = wipe ? (wipe.t < 0.5 ? wipe.from : fillP) : fillP;
+      startWipe(from, next < fillP ? 1 : -1);
+    }
+    setCursorFill(next);
   }
+
 
   // In: the pill grows (from the pointer, or up from the bottom edge on
   // touch) and its label rises. Out: the reverse, no opacity anywhere.
@@ -318,6 +445,7 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
   // Clicking a project: the fill unwinds back to empty, then the pill goes.
   function unwindIndicator(): Promise<void> {
     leaving = true;
+    stopWipe();
     const fill = { p: fillP };
     const unwind = new Promise<void>((resolve) => {
       gsap.to(fill, {

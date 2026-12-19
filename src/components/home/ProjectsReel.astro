@@ -417,9 +417,13 @@ const featured = projects.slice(0, 5);
     position: absolute;
     inset: 0;
     padding: inherit;
-    background: color-mix(in srgb, var(--color-text) 85%, transparent);
-    color: var(--color-bg);
-    clip-path: inset(0 100% 0 0);
+    /* Brand, not white: the white fill read flat (Leo, 2026-12-19). The
+       label stays white on it: dark, it broke up in the dither. */
+    background: var(--color-accent);
+    color: var(--color-text);
+    /* Empty until projects-reel.ts gives it its dithered mask
+       (setCursorFill), which then shows the progress. */
+    mask-image: linear-gradient(transparent, transparent);
   }
 
   .reel-cursor-mask {

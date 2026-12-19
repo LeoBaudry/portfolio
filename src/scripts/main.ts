@@ -3,6 +3,7 @@ import { resetPageScroll } from './scroll/smooth-scroll';
 import { initPageTransitions, isWipeNavigation } from './transitions/page-wipe';
 import { initProjectMorph } from './transitions/morph';
 import { initRevealText } from './animations/reveal-text';
+import { initTextRoll } from './animations/text-roll';
 import { initProjectsReel } from './home/projects-reel';
 import { initFooterParallax } from './footer/footer';
 import { initProjetsPage } from './projets/page';
@@ -31,6 +32,8 @@ let teardown: Array<() => void> = [];
 
 function initPage(): void {
   initRevealText();
+  // Also sets up the persisted menu's links, once (first page).
+  initTextRoll();
   const reel = initProjectsReel();
   initFooterParallax();
   const projets = initProjetsPage();

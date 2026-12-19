@@ -3,6 +3,7 @@ import { CustomEase } from 'gsap/CustomEase';
 import { navigate } from 'astro:transitions/client';
 import { afterSiteLoaderDone } from '../loader/loader';
 import { initViewIcons } from './view-icons';
+import { rollStagger, splitChars } from '../animations/text-roll';
 
 // The site menu's bar (Menu.astro). Persisted, so everything here is
 // set up once per session (main.ts), not per page.
@@ -18,7 +19,9 @@ import { initViewIcons } from './view-icons';
 //   page name swaps through its mask once the new page is in.
 // - Burger: the logo leaves left, the burger right, the page name upwards;
 //   the bar shrinks back to a centred square and a cross rises into it.
-//   Closing plays it back (the cross leaves upwards, the name rises in).
+//   The name leaves as a staggered roll: letter after letter, each up out
+//   of its own mask (Leo, 2026-12-19). Closing plays it back (the cross
+//   leaves upwards, the name's letters rise in one by one).
 //   At the same time the panel (MenuContent) opens from its edge next to
 //   the bar - below it on the homepage, above it elsewhere - and its lines
 //   rise into their masks. Closes on the cross, Escape, a click outside,
@@ -113,6 +116,16 @@ export function initMenu(): void {
   const logoCell = logo.parentElement!;
   const name = menu.querySelector<HTMLElement>('.site-menu-name')!;
   const nameText = menu.querySelector<HTMLElement>('.site-menu-name-text')!;
+  // The name's letters (text-roll.ts), for the burger's staggered roll.
+  // Split again whenever the name changes.
+  let pendingName = (nameText.textContent ?? '').trim();
+  let nameChars = splitChars(nameText);
+  function setNameText(text: string): void {
+    nameText.textContent = text;
+    nameChars = splitChars(nameText);
+    // Menu open: the new name waits below, like the old one.
+    if (open) gsap.set(nameChars, { yPercent: 100 });
+  }
   const toggle = menu.querySelector<HTMLButtonElement>('.site-menu-toggle')!;
   const close = menu.querySelector<HTMLButtonElement>('.site-menu-close')!;
   const panel = document.getElementById('site-menu-panel');
@@ -213,7 +226,7 @@ export function initMenu(): void {
     if (open) {
       tl.to(logo, { xPercent: -100, duration: d(PART_OUT), ease: HIDE_EASE }, 0)
         .to(toggle, { xPercent: 100, duration: d(PART_OUT), ease: HIDE_EASE }, 0)
-        .to(name, { yPercent: -100, duration: d(PART_OUT), ease: HIDE_EASE }, 0)
+        .to(nameChars, { yPercent: -100, duration: d(PART_OUT), ease: HIDE_EASE, stagger: d(rollStagger(nameChars.length)) }, 0)
         .add(shapeTo('square', SHRINK), d(0.15))
         .fromTo(close, { yPercent: 100 }, { yPercent: 0, duration: d(PART_IN), ease: REVEAL_EASE }, `-=${d(0.3)}`)
         .add(() => void (shape = 'square'));
@@ -261,7 +274,12 @@ export function initMenu(): void {
       }
       tl.to(close, { yPercent: -100, duration: d(PART_OUT), ease: HIDE_EASE }, 0)
         .add(shapeTo('bar', SHRINK), d(0.15))
-        .fromTo(name, { yPercent: 100 }, { yPercent: 0, duration: d(PART_IN), ease: REVEAL_EASE }, `-=${d(0.3)}`)
+        .fromTo(
+          nameChars,
+          { yPercent: 100 },
+          { yPercent: 0, duration: d(PART_IN), ease: REVEAL_EASE, stagger: d(rollStagger(nameChars.length)) },
+          `-=${d(0.3)}`
+        )
         .to(logo, { xPercent: 0, duration: d(PART_IN), ease: REVEAL_EASE }, '<')
         .to(toggle, { xPercent: 0, duration: d(PART_IN), ease: REVEAL_EASE }, '<')
         .add(() => void (shape = 'bar'));
@@ -384,14 +402,13 @@ export function initMenu(): void {
   // it's in). Out-then-in, one after the other, read as a double animation
   // (Leo, 2026-09-26). The same name asked for twice is ignored, and a new
   // change first finishes a roll still running.
-  let pendingName = nameText.textContent ?? '';
   let rollTl: gsap.core.Timeline | null = null;
   function renameTo(next: string): void {
     if (next === pendingName) return;
     pendingName = next;
     rollTl?.progress(1);
     if (shape === 'hidden' || open) {
-      nameText.textContent = next;
+      setNameText(next);
       return;
     }
     const incoming = name.cloneNode(true) as HTMLElement;
@@ -402,7 +419,7 @@ export function initMenu(): void {
     rollTl = gsap
       .timeline({
         onComplete: () => {
-          nameText.textContent = next;
+          setNameText(next);
           gsap.set(name, { yPercent: 0 });
           incoming.remove();
           rollTl = null;

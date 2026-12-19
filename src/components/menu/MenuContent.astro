@@ -47,7 +47,7 @@ const links = [
         {nav.map((item) => (
           <li class="panel-mask">
             {item.href ? (
-              <a class="panel-line panel-item" href={item.href} data-menu-link>
+              <a class="panel-line panel-item" href={item.href} data-menu-link data-roll>
                 {item.label}
               </a>
             ) : (
@@ -65,7 +65,7 @@ const links = [
       <ul class="panel-list">
         {featured.map((project) => (
           <li class="panel-mask">
-            <a class="panel-line panel-item" href={`/projets/${project.slug}`} data-menu-link>
+            <a class="panel-line panel-item" href={`/projets/${project.slug}`} data-menu-link data-roll>
               {project.titre}
             </a>
           </li>
@@ -96,7 +96,7 @@ const links = [
       <p class="panel-mask">
         <a class="panel-line panel-cta font-mono" href={`mailto:${site.email}`}>
           <span class="panel-cta-fill" aria-hidden="true"></span>
-          <span class="panel-cta-label">Contact</span>
+          <span class="panel-cta-label" data-roll>Contact</span>
         </a>
       </p>
     </div>
