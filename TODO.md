@@ -3,7 +3,27 @@
 Ordered so that each step only builds on finished ones. Items marked
 (Figma) wait on a mockup from Leo before any code.
 
-## NEXT TASK (asked 2026-11-15) - texture the page-transition background
+## NEXT TASKS (Leo, 2026-12-19) - start here next session
+
+1. **Lab page: menus.** /lab/menu (or similar) to try several menu
+   variants side by side / switchable. Read menu/menu.ts + the current
+   menu components first; reuse the real pieces, minimal lab UI.
+2. **Lab page: the section under the homepage's 5 projects.** One short
+   section only (contact lives in the footer). Leo wants it PLAYFUL and
+   unique, mostly text - e.g. "creating branding experiences and online
+   presence that last", but find alternatives (copy AND treatment). No
+   "classique IA" sections (Méthode / Expertises / Parcours rejected,
+   2026-12-19). Several options switchable in the lab. Replaces the
+   placeholder .text-block--pre-footer in pages/index.astro.
+3. **Project pages ([slug]): READING | VISUAL toggle.** A two-state
+   switch (Leo's ref: black pill, mono caps, active side white with black
+   text). VISUAL = images only: every image centred horizontally, one
+   under the other, same width; READING = the page as it is now. Needs
+   its own animated switch between the two (mask-hide rule).
+
+Later: hero / intro final text (after this page is done).
+
+## (done 2026-12-19 - dither on the wipe canvas) texture the page-transition background
 
 Leo: when the page-to-page transition plays, the coloured background of
 the wipe (#page-wipe, components/transitions/PageTransition.astro +

@@ -61,7 +61,11 @@ const thumbsOf = (images: MediaEntry[]) =>
               <!-- Image + its curtain in one box, so the curtain matches the
                    image exactly (the card itself is shorter than its content). -->
               <div class="dezoom-image">
-                <MainVisual main={project.main} mobileVideo={false} />
+                <!-- Parallax layer (projets/dezoom-parallax.ts): the picture
+                     shifts inside it, the curtain stays outside. -->
+                <div class="dezoom-media">
+                  <MainVisual main={project.main} mobileVideo={false} />
+                </div>
                 <div class="view-curtain" aria-hidden="true"></div>
               </div>
             </a>
@@ -276,6 +280,19 @@ const thumbsOf = (images: MediaEntry[]) =>
 
   .dezoom-image img {
     display: block;
+  }
+
+  /* Positioned + sized to the image for the video (MainVisual.astro); the
+     picture inside is scaled and shifted by dezoom-parallax.ts. :global -
+     the img/video belong to MainVisual's own scope. */
+  .dezoom-media {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .dezoom-media :global(img),
+  .dezoom-media :global(.main-video) {
+    transform: translate3d(var(--plx-x, 0px), 0, 0) scale(var(--plx-s, 1));
   }
 
   /* Past the image on every side, same reason as .liste-image-curtain's

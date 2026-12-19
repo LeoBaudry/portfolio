@@ -1,11 +1,11 @@
 import gsap from 'gsap';
 import { CustomEase } from 'gsap/CustomEase';
 
-// Staggered text roll (styles: global.css, .roll-*).
+// Text roll (styles: global.css, .roll-*).
 //
 // - Hover: any [data-roll] element. Its letters roll up out of their masks,
-//   letter after letter, while their copies roll in from below; leaving,
-//   the same roll again, upwards too. The hover is caught on the closest link / button (the
+//   all at once, while their copies roll in from below; leaving rolls
+//   them back down. The hover is caught on the closest link / button (the
 //   whole Contact button, not just its label). Mouse and keyboard focus
 //   only - a tap has no hover.
 // - splitChars() is also used without the copies by the menu bar's page
@@ -66,37 +66,20 @@ export function initTextRoll(root: ParentNode = document): void {
     if (!chars.length) return;
     const trigger = el.closest<HTMLElement>('a, button') ?? el;
     trigger.dataset.rollTrigger = '';
-    // In and out roll the same way, upwards (Leo, 2026-12-19): the copy is
-    // the same text, so a letter resting up (copy showing) drops back
-    // under its mask unseen and rolls up again. A letter still mid-roll
-    // just carries on up: a quick in-out never jumps or turns back.
-    const roll = () => {
-      chars.forEach((char) => {
-        if (Number(gsap.getProperty(char, 'yPercent')) <= -99.9) gsap.set(char, { yPercent: 0 });
-      });
-      gsap.to(chars, {
-        yPercent: -100,
-        duration: ROLL,
-        ease: EASE,
-        stagger: rollStagger(chars.length),
-        overwrite: true,
-      });
+    // Leaving cancels it (Leo, 2026-12-19): the letters roll back down
+    // from wherever they are, so a quick in-out just undoes itself.
+    const roll = (on: boolean) => {
+      gsap.to(chars, { yPercent: on ? -100 : 0, duration: ROLL, ease: EASE, overwrite: true });
     };
     trigger.addEventListener('pointerenter', (event) => {
-      if (event.pointerType === 'mouse') roll();
+      if (event.pointerType === 'mouse') roll(true);
     });
-    // Leaving straight onto another roll (menu link to menu link): no
-    // second roll here - both at once read badly (Leo, 2026-12-19). A roll
-    // still running just finishes, upwards.
     trigger.addEventListener('pointerleave', (event) => {
-      if (event.pointerType !== 'mouse') return;
-      const next = event.relatedTarget instanceof Element ? event.relatedTarget.closest('[data-roll-trigger]') : null;
-      if (next && next !== trigger) return;
-      roll();
+      if (event.pointerType === 'mouse') roll(false);
     });
     trigger.addEventListener('focus', () => {
-      if (trigger.matches(':focus-visible')) roll();
+      if (trigger.matches(':focus-visible')) roll(true);
     });
-    trigger.addEventListener('blur', () => roll());
+    trigger.addEventListener('blur', () => roll(false));
   });
 }

@@ -73,6 +73,7 @@ import {
   showDezoomItemInfo,
 } from './dezoom-cards';
 import { closeViewCurtain, openViewCurtain, resetViewCurtains } from './view-curtains';
+import { createDezoomParallax } from './dezoom-parallax';
 
 export function initProjetsPage(root: ParentNode = document) {
   const isReload = consumeIsReload();
@@ -279,9 +280,19 @@ export function initProjetsPage(root: ParentNode = document) {
     dezoomItems.forEach(el => dezoomObserver!.observe(el));
   }
 
+  const parallax = panels.dezoom
+    ? createDezoomParallax(
+        panels.dezoom,
+        dezoomItems,
+        () => dezoomLenis?.animatedScroll ?? panels.dezoom!.scrollLeft,
+        () => dezoomLenis?.limit ?? Infinity
+      )
+    : null;
+
   const dezoomRaf = (time: number) => {
     if (!isDezoomActive) return;
     dezoomLenis?.raf(time);
+    parallax?.update();
     rafId = requestAnimationFrame(dezoomRaf);
   };
 
@@ -550,6 +561,8 @@ export function initProjetsPage(root: ParentNode = document) {
         const dl = ensureDezoomLenis();
         dl?.start();
         scrollDezoomToCurrent(dl);
+        parallax?.invalidate();
+        parallax?.update();
         rafId = requestAnimationFrame(dezoomRaf);
         void showDezoomView();
       }
@@ -588,7 +601,9 @@ export function initProjetsPage(root: ParentNode = document) {
     if (view === 'carousel') {
       await hideCarouselInfo(CAROUSEL_INFO_HIDE_DELAY);
     } else {
+      const held = parallax?.hold(dezoomItems[heroIndex]);
       await hideDezoomItemInfo(dezoomItems[heroIndex], DEZOOM_INFO_HIDE_DELAY);
+      await held;
       if (visibleSiblings.length > 0) {
         await Promise.all(visibleSiblings.map((el) => hideDezoomItemInfo(el, 0)));
       }
@@ -629,6 +644,8 @@ export function initProjetsPage(root: ParentNode = document) {
       const dl = ensureDezoomLenis();
       dl?.start();
       scrollDezoomToCurrent(dl);
+      parallax?.invalidate();
+      void parallax?.hold(dezoomItems[heroIndex], 0);
       rafId = requestAnimationFrame(dezoomRaf);
 
       dezoomItems.forEach((el, i) => {
@@ -714,6 +731,7 @@ export function initProjetsPage(root: ParentNode = document) {
     if (next === 'carousel') {
       void showCarouselInfo(heroIndex);
     } else {
+      parallax?.release(dezoomItems[heroIndex]);
       void showDezoomItemInfo(dezoomItems[heroIndex]);
       visibleSiblings.forEach((el) =>
         revealDezoomCard(el, DEZOOM_OTHERS_IMAGE_DELAY, DEZOOM_OTHERS_IMAGE_DELAY + DEZOOM_OTHERS_TEXT_DELAY)
@@ -747,6 +765,7 @@ export function initProjetsPage(root: ParentNode = document) {
       return;
     }
     if (view === 'dezoom') {
+      parallax?.release(dezoomItems[current]);
       showDezoomItemInfo(dezoomItems[current]);
       visibleDezoomItems(current).forEach((el, i) => {
         if (el.dataset.deferredReveal === 'true') {
@@ -788,7 +807,8 @@ export function initProjetsPage(root: ParentNode = document) {
       if (idx < 0) return Promise.resolve();
       current = idx;
       saveProjetsState(view, current);
-      return centerDezoomItem(clickedItem);
+      // Plain before morph.ts measures its img (dezoom-parallax.ts).
+      return Promise.all([centerDezoomItem(clickedItem), parallax?.hold(clickedItem)]).then(() => {});
     }
     if (view === 'liste' && clickedItem.classList.contains('liste-row')) {
       const idx = listeRows.indexOf(clickedItem);
@@ -866,6 +886,8 @@ export function initProjetsPage(root: ParentNode = document) {
       const dl = ensureDezoomLenis();
       dl?.start();
       scrollDezoomToCurrent(dl);
+      parallax?.invalidate();
+      parallax?.update();
       // Same as entering vue 2 from the switcher: everything starts masked;
       // the current item and its on-screen neighbours reveal now,
       // staggered, and the rest are left to the observer for when they
@@ -891,6 +913,10 @@ export function initProjetsPage(root: ParentNode = document) {
       dl?.start();
       scrollDezoomToCurrent(dl);
       const deferredSiblings = deferCurrentInfo ? new Set(visibleDezoomItems(current)) : null;
+      // The morph lands on this img: plain until it has (revealAfterMorphSettle).
+      parallax?.invalidate();
+      if (deferCurrentInfo) void parallax?.hold(dezoomItems[current], 0);
+      else parallax?.update();
       dezoomItems.forEach((el, i) => {
         el.dataset.revealed = 'true';
         const mask = dezoomMask(el);
@@ -974,6 +1000,8 @@ export function initProjetsPage(root: ParentNode = document) {
     resetClearDistanceCache();
     resizeTimer = window.setTimeout(() => {
       if (view === 'dezoom') dezoomLenis?.resize();
+      parallax?.invalidate();
+      parallax?.update();
     }, 150);
   };
   window.addEventListener('resize', handleResize);

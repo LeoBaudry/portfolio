@@ -38,7 +38,7 @@ const CURSOR_LAG = 0.15;
 // nothing else moves and the image reads as the page carrying on beneath
 // (Leo, 2026-12-19: the old 12% downward drift read as the image sinking,
 // not as parallax). The image is 130% tall: 11% keeps its edges covered.
-const PARALLAX_PERCENT = 11;
+const PARALLAX_PERCENT = 4; // was 11 - far too strong (Leo, 2026-12-19)
 const PARALLAX_ZOOM = 0; // was 0.06 - too strong (Leo, 2026-12-19)
 
 /**
