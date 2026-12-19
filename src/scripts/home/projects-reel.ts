@@ -33,7 +33,13 @@ const INFO_OUT_EASE = CustomEase.create('reelInfoOut', bezier(INFO_HIDE_EASE));
 const INFO_IN_EASE = CustomEase.create('reelInfoIn', bezier(INFO_REVEAL_EASE));
 const VH_PER_INTERVAL = 1;
 const CURSOR_LAG = 0.15;
-const PARALLAX_PERCENT = 12;
+// Hero parallax while it fades out (updateIntro): the image rises by this
+// share of its own height and zooms in slightly - the section is pinned, so
+// nothing else moves and the image reads as the page carrying on beneath
+// (Leo, 2026-12-19: the old 12% downward drift read as the image sinking,
+// not as parallax). The image is 130% tall: 11% keeps its edges covered.
+const PARALLAX_PERCENT = 11;
+const PARALLAX_ZOOM = 0.06;
 
 /**
  * A/B comparison flag (content.md §5): how the hero recedes into
@@ -78,6 +84,11 @@ const TEXT_LINE_STAGGER_FRACTION = 0.35; // share of the text in/out phase spent
 // one-shot tween - scrub still wants an eased curve, just sampled by hand.
 const TEXT_REVEAL_EASE = gsap.parseEase('power3.out');
 const TEXT_HIDE_EASE = gsap.parseEase('power2.in');
+// The hero's statement (placeHeroLines): its arrival, and how much of the
+// hero's fade it takes to leave.
+const HERO_TEXT_IN_DURATION = 1.4;
+const HERO_TEXT_IN_EASE = gsap.parseEase('power3.out');
+const HERO_TEXT_OUT_SHARE = 0.7;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -103,8 +114,9 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
   const sticky = section.querySelector<HTMLElement>('.reel-sticky');
   const heroImage = section.querySelector<HTMLElement>('.reel-hero-image');
   const heroFade = section.querySelector<HTMLElement>('.reel-hero-fade');
-  const scrollHint = section.querySelector<HTMLElement>('.reel-scroll-hint');
   const introText = section.querySelector<HTMLElement>('.reel-intro-body');
+  const introLabel = section.querySelector<HTMLElement>('.reel-intro-label-line');
+  const heroText = section.querySelector<HTMLElement>('.reel-hero-body');
   // Split into lines, each wrapped in its own stationary overflow:clip mask
   // (SplitText's `mask` option) - the mask itself never moves, the line
   // slides vertically inside it (yPercent, see updateIntro). Same "mask
@@ -129,6 +141,28 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
         introLines = self.lines as HTMLElement[];
         if (!reducedMotion) placeIntroLines(introProgressNow);
         introText.style.visibility = 'visible';
+      },
+    });
+  }
+  // The hero's statement: same masked lines. They rise in once on arrival
+  // (heroTextIn, tweened below) and leave upwards as the hero fades
+  // (placeHeroLines, from the scroll).
+  let heroLines: HTMLElement[] = [];
+  const heroTextIn = { p: reducedMotion ? 1 : 0 };
+  let heroOutNow = 0;
+  // The CSS's hidden offset again, as a percentage (GSAP would read the
+  // CSS translate back as px).
+  if (introLabel) gsap.set(introLabel, { yPercent: 100, y: 0 });
+  if (heroText) {
+    SplitText.create(heroText, {
+      type: 'lines',
+      linesClass: 'reel-hero-line',
+      mask: 'lines',
+      autoSplit: true,
+      onSplit(self) {
+        heroLines = self.lines as HTMLElement[];
+        placeHeroLines();
+        heroText.style.visibility = 'visible';
       },
     });
   }
@@ -199,8 +233,10 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
     gsap.set(gridlines, { scaleY: 1, opacity: 1 });
     gsap.set(barsByProject.flat(), { scaleX: 0 });
     if (heroFade) gsap.set(heroFade, { opacity: 1 });
-    if (scrollHint) gsap.set(scrollHint, { opacity: 0 });
     if (introLines.length > 0) gsap.set(introLines, { yPercent: 0 });
+    if (introLabel) gsap.set(introLabel, { yPercent: 0 });
+    // Straight to project 0: the hero (and its statement) stay hidden.
+    if (heroText) gsap.set(heroText, { autoAlpha: 0 });
     showProject(0);
     return undefined;
   }
@@ -643,20 +679,22 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
   function updateIntro(introProgress: number): void {
     const heroP = localProgress(introProgress, 0, PHASE_HERO_END);
     if (heroImage) {
-      const yPercent = -PARALLAX_PERCENT / 2 + PARALLAX_PERCENT * heroP;
+      const yPercent = -PARALLAX_PERCENT * heroP;
+      const scale = 1 + PARALLAX_ZOOM * heroP;
       if (HERO_TRANSITION === 'blur-dark') {
         gsap.set(heroImage, {
           yPercent,
+          scale,
           filter: `blur(${HERO_BLUR_PX * heroP}px) brightness(${1 - HERO_DARKEN * heroP})`,
         });
       } else {
-        gsap.set(heroImage, { yPercent });
+        gsap.set(heroImage, { yPercent, scale });
       }
     }
     if (heroFade) gsap.set(heroFade, { opacity: heroP });
-    if (scrollHint) gsap.set(scrollHint, { opacity: 1 - heroP });
 
     placeIntroLines(introProgress);
+    placeHeroLines(introProgress);
 
     const gridP = localProgress(introProgress, PHASE_GRID_START, 1);
     const lineWindow = 1 - GRID_STAGGER_FRACTION;
@@ -690,8 +728,29 @@ export function initProjectsReel(root: ParentNode = document): { destroy: () => 
         const lineOutP = TEXT_HIDE_EASE(localProgress(textOutP, lineStart, lineStart + lineWindow));
         const lineReveal = clamp(lineInP - lineOutP, 0, 1);
         gsap.set(line, { yPercent: (1 - lineReveal) * 100 });
+        // The label rides with the first line.
+        if (i === 0 && introLabel) gsap.set(introLabel, { yPercent: (1 - lineReveal) * 100 });
       });
     }
+  }
+
+  // Hero statement: in from below (arrival), out through the top as the
+  // hero fades - line after line both ways, like the intro's lines.
+  function placeHeroLines(introProgress?: number): void {
+    if (introProgress !== undefined) heroOutNow = localProgress(introProgress, 0, PHASE_HERO_END * HERO_TEXT_OUT_SHARE);
+    if (heroLines.length === 0) return;
+    const lineWindow = 1 - TEXT_LINE_STAGGER_FRACTION;
+    heroLines.forEach((line, i) => {
+      const lineStart = heroLines.length > 1 ? (i / (heroLines.length - 1)) * TEXT_LINE_STAGGER_FRACTION : 0;
+      const inP = HERO_TEXT_IN_EASE(localProgress(heroTextIn.p, lineStart, lineStart + lineWindow));
+      const outP = TEXT_HIDE_EASE(localProgress(heroOutNow, lineStart, lineStart + lineWindow));
+      gsap.set(line, { yPercent: (1 - inP) * 100 - outP * 100 });
+    });
+  }
+  // Arrival: initProjectsReel runs as the site loader lifts (or the page
+  // transition ends), so the lines rise right away.
+  if (!reducedMotion) {
+    gsap.to(heroTextIn, { p: 1, duration: HERO_TEXT_IN_DURATION, delay: 0.15, ease: 'none', onUpdate: () => placeHeroLines() });
   }
 
   pinTrigger = ScrollTrigger.create({

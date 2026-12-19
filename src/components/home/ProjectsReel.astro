@@ -9,21 +9,30 @@ const featured = projects.slice(0, 5);
 <section class="projects-reel">
   <div class="reel-sticky">
     <div class="reel-hero" aria-hidden="true">
-      <ProjectImage src="/images/hero.jpg" role="morph" class="reel-hero-image" />
+      <ProjectImage src="/images/hero-business-cards.jpg" role="morph" class="reel-hero-image" />
+      <div class="reel-hero-scrim"></div>
     </div>
 
     <div class="reel-hero-fade" aria-hidden="true"></div>
 
-    <div class="reel-scroll-hint" aria-hidden="true">
-      <span class="font-mono">Défiler</span>
-      <span class="reel-scroll-line"></span>
+    <!-- The hero's statement (Leo, 2026-12-19, after his Studio Mimine
+         hero). Placeholder copy. Lines rise in on arrival and leave upwards
+         as the hero fades (projects-reel.ts placeHeroLines). -->
+    <div class="reel-hero-text">
+      <h1 class="reel-hero-body">
+        Des interfaces qui bougent pour une raison, pas pour la décoration.
+      </h1>
     </div>
 
     <div class="reel-intro-text">
-      <p class="reel-intro-body">
-        Designer et développeur, je construis des interfaces où le mouvement a un sens et
-        sert la lecture plutôt que de la distraire.
-      </p>
+      <div class="reel-intro-inner">
+        <!-- Its own mask, rising with the first line. -->
+        <p class="reel-intro-label font-mono"><span class="reel-intro-label-line"><i aria-hidden="true"></i>À propos</span></p>
+        <p class="reel-intro-body">
+          Designer et développeur, je construis des interfaces où le mouvement a un sens et
+          sert la lecture plutôt que de la distraire.
+        </p>
+      </div>
     </div>
 
     {featured.map((project, i) => (
@@ -122,6 +131,43 @@ const featured = projects.slice(0, 5);
     will-change: transform;
   }
 
+  /* Keeps the hero's text readable on any image: a touch darker
+     overall, more towards the bottom where the text sits. */
+  .reel-hero-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--color-bg) 20%, transparent),
+      color-mix(in srgb, var(--color-bg) 25%, transparent) 45%,
+      color-mix(in srgb, var(--color-bg) 65%, transparent)
+    );
+  }
+
+  .reel-hero-text {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0 1.5rem 16vh;
+    pointer-events: none;
+  }
+
+  .reel-hero-body {
+    max-width: 14em;
+    margin: 0;
+    text-align: center;
+    color: var(--color-text);
+    font-size: clamp(2rem, 3.3vw, 5.5rem);
+    font-weight: 400;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+    /* Shown once split into masked lines (projects-reel.ts). */
+    visibility: hidden;
+  }
+
   .reel-hero-fade {
     position: absolute;
     inset: 0;
@@ -131,47 +177,72 @@ const featured = projects.slice(0, 5);
     pointer-events: none;
   }
 
-  .reel-scroll-hint {
+  /* Label on the left, text from ~27% of the width (Leo's Studio Mimine
+     layout). */
+  .reel-intro-text {
+    --intro-size: clamp(1.5rem, 2.6vw, 4.25rem);
     position: absolute;
-    left: 50%;
-    bottom: 2rem;
-    z-index: 3;
-    transform: translateX(-50%);
+    inset: 0;
+    z-index: 4;
     display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 0.5rem;
+    pointer-events: none;
+  }
+
+  .reel-intro-inner {
+    display: grid;
+    grid-template-columns: 24vw 1fr;
+    align-items: start;
+    width: 100%;
+    padding: 0 9vw 0 3vw;
+  }
+
+  .reel-intro-label {
+    display: block;
+    overflow: hidden;
+    margin: 0;
+    /* Level with the first line's capitals. */
+    padding-top: calc(var(--intro-size) * 0.32);
     color: var(--color-text);
     font-size: 0.75rem;
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
 
-  .reel-scroll-line {
-    width: 1px;
-    height: 2.5rem;
-    background: currentColor;
-    opacity: 0.6;
-  }
-
-  .reel-intro-text {
-    position: absolute;
-    inset: 0;
-    z-index: 4;
+  .reel-intro-label-line {
     display: flex;
     align-items: center;
-    justify-content: center;
-    padding: 0 1.5rem;
-    pointer-events: none;
+    gap: 0.9em;
+    transform: translateY(100%);
   }
 
+  .reel-intro-label-line i {
+    width: 0.6em;
+    height: 0.6em;
+    background: var(--color-accent);
+  }
+
+  @media (max-width: 800px) {
+    .reel-intro-inner {
+      grid-template-columns: 1fr;
+      gap: 1.5rem;
+      padding: 0 1.5rem;
+    }
+
+    .reel-intro-label {
+      padding-top: 0;
+    }
+  }
+
+  /* Left-aligned from the second column (Leo, 2026-12-19). Width in em so
+     the line length holds at any size. */
   .reel-intro-body {
-    max-width: 40rem;
+    max-width: 24em;
     margin: 0;
-    text-align: center;
     color: var(--color-text);
-    font-size: clamp(1.25rem, 3vw, 1.75rem);
-    line-height: 1.4;
+    font-size: var(--intro-size);
+    line-height: 1.3;
+    letter-spacing: -0.02em;
     /* Each line (split + masked individually by projects-reel.ts, see its
        SplitText call) carries its own hidden state once split - this just
        hides the raw, not-yet-split paragraph for the brief window before
